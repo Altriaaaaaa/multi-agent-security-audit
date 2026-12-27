@@ -51,7 +51,7 @@ class AuditEngine:
 
     def _build_params(self) -> dict[str, Any]:
         overrides: dict[str, Any] = {}
-        if self.preset in ("v4", "v4_rag"):
+        if self.preset in ("v4", "v4_ci", "v4_rag"):
             overrides["llm"] = {"enable_rag": self.enable_rag}
         return get_params(self.preset, overrides or None)
 

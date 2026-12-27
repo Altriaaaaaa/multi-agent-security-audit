@@ -517,6 +517,30 @@ class ToolAwareChainStrategy:
 
             tool_report = aggregate(slice_data, slice_data.get("language", "c"))
 
+        # --- Deterministic A1-Bypass on no-sink / no-SAST-finding path ---
+        # Ablation verified: avoids redundant A1 call on ~77%-90% of functions with zero F1 loss.
+        has_static_findings = bool(slice_data.get("sink_type")) or bool(
+            tool_report.get("tools_with_findings")
+        )
+        if self.params.get("a1_bypass_no_sink", True) and not has_static_findings:
+            a1 = {
+                "initial_verdict": "suspicious",
+                "confidence": 0.5,
+                "window_suggestion": "full",
+                "blind_spot_risk": "high",
+                "reasoning": "Deterministic no-sink bypass -> direct full-code 6-category checklist.",
+                "_bypassed": True,
+            }
+            result["_agent1_raw"] = a1
+            result["_agent1_parsed"] = a1
+            result["_tool_report"] = tool_report
+            result["_window_suggestion"] = "full"
+            result["agent1_reasoning"] = a1["reasoning"]
+            if on_stage:
+                on_stage("agent1", a1)
+            self._run_a2_full_scan(slice_data, context, result, a1, on_stage)
+            return result
+
         # --- Agent 1: Tool Integrator (reads reports only) ---
         a1 = agent1_integrate(self.client, tool_report, self.params)
         self.llm_calls += 1

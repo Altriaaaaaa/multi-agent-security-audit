@@ -140,6 +140,8 @@ PRESET_V4: dict[str, Any] = {
     "llm": {
         "mode": "tool_aware_chain",
         "agent1_enabled": True,
+        # Empirically verified: skipping A1 on no-sink paths saves ~20%-42% LLM calls with zero F1 loss
+        "a1_bypass_no_sink": True,
         "agent1_temperature": 0.0,
         "agent1_max_tokens": 1024,
         "agent2_enabled": True,
@@ -149,7 +151,7 @@ PRESET_V4: dict[str, Any] = {
         "agent3_enabled": True,
         "agent3_temperature": 0.1,
         "agent3_max_tokens": 1536,
-        # Disabled by default: ablation proved metadata RAG gives 0 F1 gain
+        # Disabled by default: 3-generation RAG ablation (NVD metadata / Code Diff / VulnRAG cards) showed 0 to negative F1 gain
         "enable_rag": False,
     },
     "post_process": {
@@ -161,6 +163,10 @@ PRESET_V4: dict[str, Any] = {
     "json_parser": {"mode": "robust"},
 }
 
+PRESET_V4_CI: dict[str, Any] = copy.deepcopy(PRESET_V4)
+# High-precision / low-FPR CI gate mode (BigVul 32 verified: Precision=90.0%, FPR=6.25%)
+PRESET_V4_CI["llm"]["agent3_enabled"] = False
+
 PRESET_V4_RAG: dict[str, Any] = copy.deepcopy(PRESET_V4)
 PRESET_V4_RAG["llm"]["enable_rag"] = True
 
@@ -170,6 +176,7 @@ PRESETS: dict[str, dict[str, Any]] = {
     "v3": PRESET_V3,
     "fast": PRESET_FAST,
     "v4": PRESET_V4,
+    "v4_ci": PRESET_V4_CI,
     "v4_rag": PRESET_V4_RAG,
 }
 

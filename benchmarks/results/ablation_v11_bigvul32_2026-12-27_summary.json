@@ -1,0 +1,194 @@
+[
+  {
+    "config": "v4_a1_bypass",
+    "model": "deepseek-flash",
+    "elapsed_s": 19.65,
+    "usage": {
+      "calls": 76,
+      "prompt_tokens": 70719,
+      "completion_tokens": 16066,
+      "total_tokens": 86785,
+      "latency_ms": 140381.82
+    },
+    "overall": {
+      "n": 32,
+      "tp": 15,
+      "fp": 5,
+      "tn": 11,
+      "fn": 1,
+      "precision": 0.75,
+      "recall": 0.9375,
+      "f1": 0.8333,
+      "fpr": 0.3125,
+      "acc": 0.8125
+    },
+    "has_sink": {
+      "n": 17,
+      "tp": 9,
+      "fp": 4,
+      "tn": 4,
+      "fn": 0,
+      "precision": 0.6923,
+      "recall": 1.0,
+      "f1": 0.8182,
+      "fpr": 0.5,
+      "acc": 0.7647
+    },
+    "no_sink": {
+      "n": 15,
+      "tp": 6,
+      "fp": 1,
+      "tn": 7,
+      "fn": 1,
+      "precision": 0.8571,
+      "recall": 0.8571,
+      "f1": 0.8571,
+      "fpr": 0.125,
+      "acc": 0.8667
+    }
+  },
+  {
+    "config": "v4_no_a3",
+    "model": "deepseek-flash",
+    "elapsed_s": 16.06,
+    "usage": {
+      "calls": 64,
+      "prompt_tokens": 54123,
+      "completion_tokens": 13594,
+      "total_tokens": 67717,
+      "latency_ms": 116619.76000000001
+    },
+    "overall": {
+      "n": 32,
+      "tp": 9,
+      "fp": 1,
+      "tn": 15,
+      "fn": 7,
+      "precision": 0.9,
+      "recall": 0.5625,
+      "f1": 0.6923,
+      "fpr": 0.0625,
+      "acc": 0.75
+    },
+    "has_sink": {
+      "n": 17,
+      "tp": 4,
+      "fp": 0,
+      "tn": 8,
+      "fn": 5,
+      "precision": 1.0,
+      "recall": 0.4444,
+      "f1": 0.6154,
+      "fpr": 0.0,
+      "acc": 0.7059
+    },
+    "no_sink": {
+      "n": 15,
+      "tp": 5,
+      "fp": 1,
+      "tn": 7,
+      "fn": 2,
+      "precision": 0.8333,
+      "recall": 0.7143,
+      "f1": 0.7692,
+      "fpr": 0.125,
+      "acc": 0.8
+    }
+  },
+  {
+    "config": "v4_flag_it",
+    "model": "deepseek-flash",
+    "elapsed_s": 21.49,
+    "usage": {
+      "calls": 90,
+      "prompt_tokens": 75271,
+      "completion_tokens": 18360,
+      "total_tokens": 93631,
+      "latency_ms": 157540.77
+    },
+    "overall": {
+      "n": 32,
+      "tp": 13,
+      "fp": 5,
+      "tn": 11,
+      "fn": 3,
+      "precision": 0.7222,
+      "recall": 0.8125,
+      "f1": 0.7647,
+      "fpr": 0.3125,
+      "acc": 0.75
+    },
+    "has_sink": {
+      "n": 17,
+      "tp": 8,
+      "fp": 4,
+      "tn": 4,
+      "fn": 1,
+      "precision": 0.6667,
+      "recall": 0.8889,
+      "f1": 0.7619,
+      "fpr": 0.5,
+      "acc": 0.7059
+    },
+    "no_sink": {
+      "n": 15,
+      "tp": 5,
+      "fp": 1,
+      "tn": 7,
+      "fn": 2,
+      "precision": 0.8333,
+      "recall": 0.7143,
+      "f1": 0.7692,
+      "fpr": 0.125,
+      "acc": 0.8
+    }
+  },
+  {
+    "config": "v4_pro",
+    "model": "deepseek-v4-pro",
+    "elapsed_s": 66.35,
+    "usage": {
+      "calls": 110,
+      "prompt_tokens": 92399,
+      "completion_tokens": 20211,
+      "total_tokens": 112610,
+      "latency_ms": 468474.3699999999
+    },
+    "overall": {
+      "n": 32,
+      "tp": 15,
+      "fp": 11,
+      "tn": 5,
+      "fn": 1,
+      "precision": 0.5769,
+      "recall": 0.9375,
+      "f1": 0.7143,
+      "fpr": 0.6875,
+      "acc": 0.625
+    },
+    "has_sink": {
+      "n": 17,
+      "tp": 9,
+      "fp": 5,
+      "tn": 3,
+      "fn": 0,
+      "precision": 0.6429,
+      "recall": 1.0,
+      "f1": 0.7826,
+      "fpr": 0.625,
+      "acc": 0.7059
+    },
+    "no_sink": {
+      "n": 15,
+      "tp": 6,
+      "fp": 6,
+      "tn": 2,
+      "fn": 1,
+      "precision": 0.5,
+      "recall": 0.8571,
+      "f1": 0.6316,
+      "fpr": 0.75,
+      "acc": 0.5333
+    }
+  }
+]

@@ -153,4 +153,34 @@ void uaf_demo(int *p, int flag) {
     assert f.cwe_id == "CWE-416"
     assert f.checklist is not None
     assert f.checklist.memory == "YES"
-    assert client.calls == 2  # A1 + A2 full checklist
+    assert client.calls == 1  # A1 deterministically bypassed on no-sink -> direct A2 full checklist
+
+
+def test_v4_a1_bypass_can_be_disabled() -> None:
+    from vuln_audit.pipeline.orchestrator import get_params, run_pipeline
+    from vuln_audit.scanner.code_slicer import CodeSlicer
+
+    code = "void uaf_demo(int *p) { int x = *p; }"
+    sl = CodeSlicer().slice_code(code, "c")[0]
+    client = _FakeV4Client()
+    params = get_params("v4", {"llm": {"a1_bypass_no_sink": False}})
+    res = run_pipeline(sl, client, params, use_cache=False)
+    assert res["final_verdict"] == "vuln"
+    assert client.calls == 2  # Legacy A1 + A2 full checklist when bypass disabled
+
+
+def test_v4_ci_preset_skips_agent3(tmp_path: Path) -> None:
+    cfg = AppConfig(cache=CacheSettings(enabled=False, cache_dir=str(tmp_path / "cache")))
+    client = _FakeV4Client()
+    engine = AuditEngine(config=cfg, client=client, preset="v4_ci", use_cache=False)
+
+    code = """
+void safe_copy_with_null_bug(const char *src, char *out) {
+    char dst[32];
+    memcpy(dst, src, sizeof(dst) - 1);
+    *out = dst[0];
+}
+"""
+    report = engine.audit_code(code, language="c", file_label="parse.c")
+    assert report.vulnerable_count == 0
+    assert client.calls == 2  # A1 + A2 only; Agent 3 & Arbitrator skipped in CI gate mode

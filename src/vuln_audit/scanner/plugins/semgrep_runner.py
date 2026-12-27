@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -17,9 +19,43 @@ logger = setup_logger()
 PYTHON_RULESETS = ["p/python", "p/bandit", "p/secrets"]
 
 
+def _utf8_env() -> dict[str, str]:
+    return {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+
+
+@lru_cache(maxsize=1)
+def _check_semgrep_runtime(binary: str) -> bool:
+    try:
+        proc = subprocess.run(
+            [binary, "--version"],
+            capture_output=True,
+            text=True,
+            timeout=8,
+            encoding="utf-8",
+            errors="replace",
+            env=_utf8_env(),
+        )
+        if proc.returncode != 0:
+            err_tail = (proc.stderr or proc.stdout or "").strip().splitlines()
+            logger.warning(
+                "Semgrep binary found at %s but failed health check (rc=%d): %s",
+                binary,
+                proc.returncode,
+                err_tail[-1] if err_tail else "unknown error",
+            )
+            return False
+        return True
+    except Exception as exc:
+        logger.warning("Semgrep health check failed: %s", exc)
+        return False
+
+
 def is_semgrep_available() -> bool:
-    """Return True if `semgrep` binary is available on PATH."""
-    return shutil.which("semgrep") is not None
+    """Return True if `semgrep` binary is installed AND passes `--version` runtime check."""
+    binary = shutil.which("semgrep")
+    if not binary:
+        return False
+    return _check_semgrep_runtime(binary)
 
 
 def run_semgrep_batch(
@@ -59,9 +95,16 @@ def run_semgrep_batch(
                 cwd=str(tmp),
                 encoding="utf-8",
                 errors="replace",
+                env=_utf8_env(),
             )
-            if proc.returncode > 1:
-                logger.warning("Semgrep %s exited %d", ruleset, proc.returncode)
+            if proc.returncode > 1 or (proc.returncode != 0 and not (proc.stdout or "").strip()):
+                err_tail = (proc.stderr or "").strip().splitlines()
+                logger.warning(
+                    "Semgrep %s exited %d: %s",
+                    ruleset,
+                    proc.returncode,
+                    err_tail[-1] if err_tail else "empty output",
+                )
                 continue
             data = json.loads(proc.stdout or "{}")
             for r in data.get("results", []):

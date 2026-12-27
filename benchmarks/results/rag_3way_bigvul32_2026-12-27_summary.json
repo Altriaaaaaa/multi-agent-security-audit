@@ -1,0 +1,242 @@
+{
+  "dataset": "bigvul_clean_32_balanced",
+  "kb_size": 3202,
+  "sim_gate": 0.18,
+  "top_k": 2,
+  "model": "deepseek-flash",
+  "thinking": "disabled",
+  "distill_usage": {},
+  "summaries": [
+    {
+      "group": "no_rag",
+      "elapsed_s": 22.17,
+      "usage": {},
+      "overall": {
+        "n": 32,
+        "tp": 13,
+        "fp": 5,
+        "tn": 11,
+        "fn": 3,
+        "precision": 0.7222,
+        "recall": 0.8125,
+        "f1": 0.7647,
+        "fpr": 0.3125,
+        "acc": 0.75
+      },
+      "has_sink": {
+        "n": 17,
+        "tp": 8,
+        "fp": 4,
+        "tn": 4,
+        "fn": 1,
+        "precision": 0.6667,
+        "recall": 0.8889,
+        "f1": 0.7619,
+        "fpr": 0.5,
+        "acc": 0.7059
+      },
+      "no_sink": {
+        "n": 15,
+        "tp": 5,
+        "fp": 1,
+        "tn": 7,
+        "fn": 2,
+        "precision": 0.8333,
+        "recall": 0.7143,
+        "f1": 0.7692,
+        "fpr": 0.125,
+        "acc": 0.8
+      },
+      "gated_in": {
+        "n": 24,
+        "tp": 7,
+        "fp": 5,
+        "tn": 9,
+        "fn": 3,
+        "precision": 0.5833,
+        "recall": 0.7,
+        "f1": 0.6364,
+        "fpr": 0.3571,
+        "acc": 0.6667
+      },
+      "high_sim_ge_025": {
+        "n": 11,
+        "tp": 2,
+        "fp": 2,
+        "tn": 5,
+        "fn": 2,
+        "precision": 0.5,
+        "recall": 0.5,
+        "f1": 0.5,
+        "fpr": 0.2857,
+        "acc": 0.6364
+      },
+      "gated_out": {
+        "n": 8,
+        "tp": 6,
+        "fp": 0,
+        "tn": 2,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "fpr": 0.0,
+        "acc": 1.0
+      }
+    },
+    {
+      "group": "diff_rag",
+      "elapsed_s": 20.58,
+      "usage": {},
+      "overall": {
+        "n": 32,
+        "tp": 12,
+        "fp": 6,
+        "tn": 10,
+        "fn": 4,
+        "precision": 0.6667,
+        "recall": 0.75,
+        "f1": 0.7059,
+        "fpr": 0.375,
+        "acc": 0.6875
+      },
+      "has_sink": {
+        "n": 17,
+        "tp": 8,
+        "fp": 4,
+        "tn": 4,
+        "fn": 1,
+        "precision": 0.6667,
+        "recall": 0.8889,
+        "f1": 0.7619,
+        "fpr": 0.5,
+        "acc": 0.7059
+      },
+      "no_sink": {
+        "n": 15,
+        "tp": 4,
+        "fp": 2,
+        "tn": 6,
+        "fn": 3,
+        "precision": 0.6667,
+        "recall": 0.5714,
+        "f1": 0.6154,
+        "fpr": 0.25,
+        "acc": 0.6667
+      },
+      "gated_in": {
+        "n": 24,
+        "tp": 6,
+        "fp": 6,
+        "tn": 8,
+        "fn": 4,
+        "precision": 0.5,
+        "recall": 0.6,
+        "f1": 0.5455,
+        "fpr": 0.4286,
+        "acc": 0.5833
+      },
+      "high_sim_ge_025": {
+        "n": 11,
+        "tp": 2,
+        "fp": 3,
+        "tn": 4,
+        "fn": 2,
+        "precision": 0.4,
+        "recall": 0.5,
+        "f1": 0.4444,
+        "fpr": 0.4286,
+        "acc": 0.5455
+      },
+      "gated_out": {
+        "n": 8,
+        "tp": 6,
+        "fp": 0,
+        "tn": 2,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "fpr": 0.0,
+        "acc": 1.0
+      }
+    },
+    {
+      "group": "vulnrag_card",
+      "elapsed_s": 21.51,
+      "usage": {},
+      "overall": {
+        "n": 32,
+        "tp": 11,
+        "fp": 5,
+        "tn": 11,
+        "fn": 5,
+        "precision": 0.6875,
+        "recall": 0.6875,
+        "f1": 0.6875,
+        "fpr": 0.3125,
+        "acc": 0.6875
+      },
+      "has_sink": {
+        "n": 17,
+        "tp": 7,
+        "fp": 4,
+        "tn": 4,
+        "fn": 2,
+        "precision": 0.6364,
+        "recall": 0.7778,
+        "f1": 0.7,
+        "fpr": 0.5,
+        "acc": 0.6471
+      },
+      "no_sink": {
+        "n": 15,
+        "tp": 4,
+        "fp": 1,
+        "tn": 7,
+        "fn": 3,
+        "precision": 0.8,
+        "recall": 0.5714,
+        "f1": 0.6667,
+        "fpr": 0.125,
+        "acc": 0.7333
+      },
+      "gated_in": {
+        "n": 24,
+        "tp": 5,
+        "fp": 5,
+        "tn": 9,
+        "fn": 5,
+        "precision": 0.5,
+        "recall": 0.5,
+        "f1": 0.5,
+        "fpr": 0.3571,
+        "acc": 0.5833
+      },
+      "high_sim_ge_025": {
+        "n": 11,
+        "tp": 1,
+        "fp": 1,
+        "tn": 6,
+        "fn": 3,
+        "precision": 0.5,
+        "recall": 0.25,
+        "f1": 0.3333,
+        "fpr": 0.1429,
+        "acc": 0.6364
+      },
+      "gated_out": {
+        "n": 8,
+        "tp": 6,
+        "fp": 0,
+        "tn": 2,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "fpr": 0.0,
+        "acc": 1.0
+      }
+    }
+  ]
+}

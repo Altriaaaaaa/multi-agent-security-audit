@@ -1,0 +1,40 @@
+{
+  "dataset": "d2a_32_balanced",
+  "model": "deepseek-flash",
+  "thinking": "disabled",
+  "timestamp": "2026-12-27T22:23:00",
+  "configs": [
+    {
+      "config": "v4_default",
+      "n": 32,
+      "tp": 12,
+      "fp": 13,
+      "tn": 3,
+      "fn": 4,
+      "precision": 0.48,
+      "recall": 0.75,
+      "f1": 0.5854,
+      "fpr": 0.8125,
+      "acc": 0.4688,
+      "calls": 84,
+      "total_tokens": 144737,
+      "elapsed_s": 23.21
+    },
+    {
+      "config": "v4_a1_bypass",
+      "n": 32,
+      "tp": 11,
+      "fp": 12,
+      "tn": 4,
+      "fn": 5,
+      "precision": 0.4783,
+      "recall": 0.6875,
+      "f1": 0.5641,
+      "fpr": 0.75,
+      "acc": 0.4688,
+      "calls": 62,
+      "total_tokens": 128754,
+      "elapsed_s": 17.93
+    }
+  ]
+}

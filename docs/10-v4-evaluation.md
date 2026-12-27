@@ -58,9 +58,26 @@
 - **30 样本（有 sink 偏重）**：V3 静态硬过滤 `F1=0.18` → Fair 单次完整代码 `F1=0.67` → V4 无 RAG `F1=0.70 (R=1.00)` → V4 + RAG（NVD+KEV 5.9 万文档，`bge-m3`）`F1=0.70`（**RAG 零增益**）。
 - **28 样本四桶均衡**：静态硬过滤 `F1=0.13` → Fair 单次 `F1=0.40` → V4 / V4 无 RAG / 多温度投票 `F1=0.62`（多温度 +33% 调用无收益）。
 
+### 2.3 `v1.1` 扩展受控消融（A1-Bypass、A3 因果隔离、三代 RAG 对照、模型缩放与 D2A 泛化边界）
+
+全部实验均基于修复后代码在 `BigVul Clean 32` 四桶均衡集与 `D2A 32` 上执行，日志归档于 [`ablation_v11_bigvul32_2026-12-27_summary.json`](../benchmarks/results/ablation_v11_bigvul32_2026-12-27_summary.json)、[`rag_3way_bigvul32_2026-12-27_summary.json`](../benchmarks/results/rag_3way_bigvul32_2026-12-27_summary.json) 与 [`eval_d2a_32_2026-12-27_summary.json`](../benchmarks/results/eval_d2a_32_2026-12-27_summary.json)：
+
+- **三代 RAG 严格零泄露对比**：仅从官方时间切分训练集 `primevul_train_paired.jsonl` 建库，先按代码哈希 + token Jaccard ≥ 0.75 自动剔除 56 对跨库重合样本，得到 **3,202 对纯净训练对**，经源码 TF-IDF 余弦门控（`sim ≥ 0.18`，24/32 命中，8/32 旁路一致 `F1=1.000`）：
+
+| 配置（BigVul 32 均衡） | 模型 | **F1** | Precision | Recall | **FPR** | Calls | 耗时 | 核心结论 |
+|---|---|:---:|:---:|:---:|:---:|---:|---:|---|
+| **`v4_a1_bypass`（`v1.1` 默认）** | `deepseek-flash` | **0.833** | 0.750 | **0.938** | 0.313 | **76** | **19.7s** | 无 sink 跳过 A1 零掉点，直接省 **19%–42%** 调用 |
+| `v4_no_rag`（基线） | `deepseek-flash` | 0.765 | 0.722 | 0.813 | 0.313 | 94 | 22.2s | 修复后标准 V4 基线 |
+| `v4_ci`（`agent3=False`） | `deepseek-flash` | 0.692 | **0.900** | 0.563 | **0.063** | **64** | **16.1s** | **低误报 CI 门禁档位**（A3 因果贡献：+25pp R, +7.2pp F1） |
+| `v4_flag_it` | `deepseek-flash` | 0.765 | 0.722 | 0.813 | 0.313 | 90 | 21.5s | A3+仲裁兜底修复后，保守 A2 与 `confirm_it` 持平 |
+| `v4 + diff_rag`（源码 Diff RAG） | `deepseek-flash` | 0.706 | 0.667 | 0.750 | 0.375 | 91 | 20.6s | **-5.9pp**：高词面相似命中同库不同病，引发误报锚定 |
+| `v4 + vulnrag_card`（根因卡片） | `deepseek-flash` | 0.688 | 0.688 | 0.688 | 0.313 | 90 | 21.5s | **-7.7pp**：高相似桶 FPR 压半（`0.143`）但 Recall 暴跌（`0.250`） |
+| `v4_pro`（强模型缩放） | `deepseek-v4-pro` | 0.714 | 0.577 | 0.938 | 0.688 | 110 | 66.4s | **慢 3.4×**，违背纯 JSON 指令且对安全代码过度敏感 |
+| *D2A 32 跨库泛化* | `deepseek-flash` | 0.585 | 0.480 | 0.750 | 0.813 | 84 *(bypass: 62)* | 23.2s *(17.9s)* | D2A 负样本为 Infer 误报轨迹，暴露单函数过程内上下文上限 |
+
 ---
 
-## 3. v1.0 管道配置（最终默认版）
+## 3. v1.1 管道配置（最终最优默认版）
 
 ```yaml
 llm:
@@ -75,12 +92,14 @@ code_window:
   mode: "dynamic"                # 无 sink 直接走完整函数代码
 pipeline:
   mode: "tool_aware_chain"
+  a1_bypass_no_sink: true        # v1.1 新增：无 sink 确定性直通 A2 Checklist，省 20%-42% 调用
   agent1_temperature: 0.0, max_tokens: 1024
   agent2_temperature: 0.1, max_tokens: 1536
   agent2_bias: "confirm_it"
-  agent3_enabled: true, temperature: 0.1, max_tokens: 1536
+  agent3_enabled: true           # v4_ci 预设设为 false（Precision=90%, FPR=6.25%）
+  agent3_temperature: 0.1, max_tokens: 1536
   arbitrator_max_tokens: 512
-  enable_rag: false              # 阴性结论：默认关闭，移至可选依赖 .[rag]
+  enable_rag: false              # 三代 RAG 实证（文本/Diff/卡片）均为 0 至负收益，默认关闭
 post_process:
   enable_conflict_arbitration: true
   enable_confidence_calibration: true

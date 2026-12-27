@@ -68,6 +68,12 @@ python benchmarks/run_eval.py --dataset bigvul --preset v4 --limit 32 --workers 
 - **Thinking Mode (`enabled` vs `disabled`) Comparison on BigVul 32**:
   - `benchmarks/results/thinking_v4_bigvul32.json`
   - `benchmarks/results/thinking_fast_bigvul32.json`
+- **`v1.1` Extended Ablations (A1-Bypass, Agent 3 Isolation / `v4_ci`, `deepseek-v4-pro`, 3-Way Leak-Free Code RAG & D2A 32)**:
+  - `benchmarks/results/ablation_v11_bigvul32_2026-12-27_summary.json`
+  - `benchmarks/results/ablation_v11_bigvul32_2026-12-27_details.csv`
+  - `benchmarks/results/rag_3way_bigvul32_2026-12-27_summary.json`
+  - `benchmarks/results/rag_3way_bigvul32_2026-12-27_details.csv`
+  - `benchmarks/results/eval_d2a_32_2026-12-27_summary.json`
 
 ## 3. Offline CI Verification (Zero API Cost)
 

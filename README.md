@@ -17,11 +17,11 @@
 flowchart TD
     A["Source Code (C / C++ / Python)"] --> B["CodeSlicer (tree-sitter AST)<br/>Sink Call Graph + Intra-procedural DataFlow + Sanitization"]
     B --> C["Tool Aggregator<br/>CodeSlicer (built-in) + Optional Semgrep / CodeQL Plugins<br/>Consensus Analysis & Blind-Spot Identification"]
-    C --> D["Agent 1 · Tool Integrator<br/>(Reads Tool Reports ONLY, Never Raw Code)<br/>Decides Window Strategy & Blind-Spot Risk"]
+    C -->|"Has Sink"| D["Agent 1 · Tool Integrator<br/>(Reads Tool Reports ONLY, Never Raw Code)<br/>Decides Window Strategy & Blind-Spot Risk"]
+    C -->|"No Sink (v1.1 A1-Bypass · 0 LLM call)"| E2["Agent 2 · 6-Category Checklist Audit<br/>MEMORY · INTEGER · BOUNDARY · CONCURRENCY · ERROR · LOGIC"]
     D -->|"Sink Detected (iris / medium)"| E1["Agent 2 · Focused Verifier (confirm_it)<br/>Verify Reachability & Sanitizer Bypassability"]
-    D -->|"No Sink (full window)"| E2["Agent 2 · 6-Category Checklist Audit<br/>MEMORY · INTEGER · BOUNDARY · CONCURRENCY · ERROR · LOGIC"]
-    E1 -->|"A2 = safe/uncertain or high blind-spot"| F["Agent 3 · Blind-Spot Safety Net<br/>Full-Function 6-Category Checklist (Find-Only)"]
-    E1 -->|"A2 = confirmed_vuln"| G
+    E1 -->|"v4 Deep Audit (A2=safe/uncertain)"| F["Agent 3 · Blind-Spot Safety Net<br/>Full-Function 6-Category Checklist (Find-Only)"]
+    E1 -->|"v4 confirmed_vuln or v4_ci Gate Mode"| G
     E2 --> G["Post-Processing Chain<br/>ConflictArbitrator (1 call on conflict) → ConfidenceCalibrator → OutputQualityChecker"]
     F --> G
     G --> H["Outputs: Rich CLI · JSON · Markdown · SARIF 2.1.0 · FastAPI Web UI"]
@@ -70,7 +70,8 @@ vuln-audit scan examples/cwe120_01.c
 # Audit a directory + OSV.dev SCA dependency check + export SARIF 2.1.0
 vuln-audit scan examples/demo_project --sca --format sarif -o reports/audit.sarif.json
 
-# Fast single-call mode (1 LLM call/function)
+# Fast single-call mode (1 LLM call/function) or Low-FPR CI Gate mode (no A3)
+vuln-audit scan examples/py_cwe78_01.py --preset v4_ci --format markdown
 vuln-audit scan examples/py_cwe78_01.py --preset fast --format markdown
 
 # Launch FastAPI Web Demo + Swagger UI (/docs)
@@ -123,6 +124,20 @@ Executed on the refactored `v1.0` codebase (`deepseek-flash` / `DeepSeek-V4.1-Fl
 | `v4_multi_temp_voting` | Off | 32 | 0.759 | 0.846 | 0.688 | 0.125 | 123 | +38% LLM calls vs V4 with lower F1 |
 | **`v4_tool_aware_chain` (default)** | **Off** | **32** | **0.774** | **0.800** | **0.750** | **0.188** | **89** | **Best F1 & Recall; explicit Checklist beats hidden CoT** |
 
+#### A2. Post-Fix `v1.1` Extended Ablations: A1-Bypass, Agent 3 Isolation, 3-Way Code RAG & Model Scaling (BigVul 32 Balanced)
+
+All logs tracked in [`ablation_v11_bigvul32_2026-12-27_summary.json`](benchmarks/results/ablation_v11_bigvul32_2026-12-27_summary.json), [`rag_3way_bigvul32_2026-12-27_summary.json`](benchmarks/results/rag_3way_bigvul32_2026-12-27_summary.json), and [`eval_d2a_32_2026-12-27_summary.json`](benchmarks/results/eval_d2a_32_2026-12-27_summary.json). For the 3-way RAG test, a leak-free KB of **3,202** `(vuln, patch, diff)` pairs was built strictly from official `primevul_train_paired.jsonl` after purging 56 cross-dataset overlaps (`hash` + token Jaccard ≥ 0.75), gated at TF-IDF code cosine `≥ 0.18`:
+
+| Configuration | Model | n | F1 | Precision | Recall | **FPR** | Calls | Time | Key Takeaway |
+|---|---|:---:|:---:|:---:|:---:|:---:|---:|---:|---|
+| **`v4_a1_bypass` (`v1.1` default)** | `deepseek-flash` | 32 | **0.833** | 0.750 | **0.938** | 0.313 | **76** | **19.7s** | **Deterministic A1-Bypass on no-sink saves 19%–42% calls with zero loss** |
+| `v4_no_rag` (baseline) | `deepseek-flash` | 32 | 0.765 | 0.722 | 0.813 | 0.313 | 94 | 22.2s | Post-fix V4 without A1-Bypass |
+| `v4_ci` (`agent3=False`) | `deepseek-flash` | 32 | 0.692 | **0.900** | 0.563 | **0.063** | **64** | **16.1s** | **Ultra-low FPR CI gate lever** (A3 adds +25pp Recall, +7.2pp F1) |
+| `v4 + diff_rag` (Code Diff RAG) | `deepseek-flash` | 32 | 0.706 | 0.667 | 0.750 | 0.375 | 91 | 20.6s | **-5.9pp vs No-RAG**: high lexical similarity anchors wrong bug pattern |
+| `v4 + vulnrag_card` (Root-Cause Cards) | `deepseek-flash` | 32 | 0.688 | 0.688 | 0.688 | 0.313 | 90 | 21.5s | **-7.7pp vs No-RAG**: halves high-sim FPR (`0.143`) but kills Recall (`0.25`) |
+| `v4_pro` (`deepseek-v4-pro`) | `deepseek-v4-pro` | 32 | 0.714 | 0.577 | 0.938 | 0.688 | 110 | 66.4s | **3.4× slower**, ignores raw-JSON format, over-flags safe code |
+| *Cross-Dataset Boundary: D2A 32* | `deepseek-flash` | 32 | 0.585 | 0.480 | 0.750 | 0.813 | 84 *(62 w/ bypass)* | 23.2s *(17.9s)* | D2A negatives are Infer FP traces requiring inter-procedural caller context |
+
 #### B. Historical `v0.1-course-baseline` PrimeVul Ablation Summary (Console Runs)
 
 1. **Sink-Heavy 30-Sample Ablation** (15 vuln + 15 safe):
@@ -138,7 +153,8 @@ Executed on the refactored `v1.0` codebase (`deepseek-flash` / `DeepSeek-V4.1-Fl
 ### Key Negative Research Takeaways
 - **Static Hard-Filtering Destroys Recall**: Short-circuiting `no_sink → safe` collapsed Recall to `6.3%` (BigVul 32) and `7.0%` (PrimeVul 28) because most logic/memory bugs lack classic sinks.
 - **Hidden CoT Over-Thinking vs. Explicit Checklist Scaffolding**: Enabling native Thinking Mode on `deepseek-flash` consumed **~2.5× more tokens (`242k` vs `~95k`)** and inflated BigVul 32 FPR from **`0.188 → 0.438`** with identical Recall (`0.750`), confirming that explicit structured checklist scaffolding outperforms unconstrained hidden CoT on safe-code discrimination (hence `thinking="disabled"` is the default).
-- **Metadata RAG Has Cross-Modal Mismatch**: Retrieving natural-language CVE impact descriptions via general text embeddings (`bge-m3`) added zero F1 gain on source-code auditing; hence RAG is **disabled by default** and isolated under `pip install -e ".[rag]"`.
+- **Three-Generation RAG Negative Evidence (Lexical ≠ Structural Isomorphism)**: Beyond NVD prose metadata RAG (`0` gain), even leak-free **Code-to-Code Patch Diff RAG (`-5.9pp`, F1=0.706)** and **Distilled VulnRAG Root-Cause Cards (`-7.7pp`, F1=0.688)** underperformed pure V4 Checklist on cross-repository C/C++ auditing due to **anchoring bias** (high lexical similarity up to `0.49` still matches same-library *different-bug* patches). RAG remains **disabled by default** (`pip install -e ".[rag]"`), reserved for proprietary/internal API rulebases or PDG-clone variant analysis.
+- **Model Scaling & Instruction Adherence (`deepseek-v4-pro` vs `deepseek-flash`)**: Larger `deepseek-v4-pro` ran **3.4× slower** (`66.4s` vs `19.7s`), repeatedly emitted prose CoT before JSON (causing parse fallbacks), and doubled FPR (`0.688` vs `0.313`), confirming `deepseek-flash` (`thinking="disabled"`) as the optimal structured-agent backbone.
 - **Multi-Temperature Voting Adds Cost Without Gain**: Temperature voting (`0.0/0.3/0.7`) increased LLM calls by 33%–38% (`123 vs 89` on BigVul 32) with no F1 improvement over single-pass Agent 2.
 
 Reproduce benchmarks with automatic CSV + JSON logging (see [`docs/reproducibility.md`](docs/reproducibility.md)):
@@ -168,7 +184,7 @@ multi-agent-security-audit/
 ├── benchmarks/                      # Reproducible evaluation & controlled ablation scripts
 ├── examples/                        # Curated C & Python vulnerable/safe sample files
 ├── docs/                            # Design evolution & historical evaluation records
-└── tests/                           # 29 offline pytest unit & integration tests (0 API key)
+└── tests/                           # 31 offline pytest unit & integration tests (0 API key)
 ```
 
 ---

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vuln-audit"
-version = "1.0.0"
+version = "1.1.0"
 description = "Tool-Aware Multi-Agent Zero-Shot Code Security Auditor (C/C++/Python)"
 readme = "README.md"
 license = {text = "MIT"}

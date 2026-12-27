@@ -256,7 +256,7 @@ class DemoMockLLMClient(BaseLLMClient):
 class AuditRequest(BaseModel):
     code: str = Field(..., min_length=1, description="Source code to audit")
     language: str = Field(default="c", description="c | python | java")
-    preset: str = Field(default="v4", description="v4 | fast | v1 | v2 | v3")
+    preset: str = Field(default="v4", description="v4 | v4_ci | fast | v1 | v2 | v3")
     tools: list[str] = Field(default_factory=lambda: ["codeslicer"])
     provider: str = Field(default="openai")
     base_url: str = Field(default="https://api.deepseek.com")
