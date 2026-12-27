@@ -99,7 +99,21 @@ vuln-audit web --port 8000
 \* *Statistical caveat*: In this 200-sample PrimeVul split, all 19 functions matching a static sink happen to be ground-truth vulnerable (`FP=0, TN=0`), making `Precision=1.00` a property of the subset distribution; that subset primarily measures sink-path **Recall** (`78.9% → 94.7%`).  
 *Reference context (different sample distributions)*: Literature zero-shot/fine-tuned baselines on PrimeVul include StarCoder2 7B (F1=0.03), fine-tuned CodeBERT (F1=0.21), and CPG-assisted LLMxCPG (F1=0.62–0.68). Because published full-dataset runs evaluate extreme natural imbalance (~2.7% positive), stratified F1 should be interpreted alongside FPR rather than as a 1:1 leaderboard rank.
 
-### Controlled Ablation Findings (Historical `v0.1-course-baseline` Console Runs)
+### Controlled Ablation Results
+
+#### A. Audited v1.0 Controlled Ablation (BigVul Clean, n=32 Balanced 4-Bucket, Raw Logs Saved)
+
+Executed on the refactored `v1.0` codebase (`deepseek-chat`, 8 samples per bucket: `vuln+sink`, `safe+sink`, `vuln+no_sink`, `safe+no_sink`). Full per-sample logs are tracked in [`benchmarks/results/ablation_bigvul_32_2026-12-27_15-27_details.csv`](benchmarks/results/ablation_bigvul_32_2026-12-27_15-27_details.csv) and [`summary.json`](benchmarks/results/ablation_bigvul_32_2026-12-27_15-27_summary.json):
+
+| Configuration | n | F1 | Precision | Recall | FPR | LLM Calls | Key Takeaway |
+|---|---:|:---:|:---:|:---:|:---:|---:|---|
+| `v3_static_hard_filter` | 32 | 0.118 | 1.000 | 0.063 | 0.000 | 6 | Static hard-filtering misses 15/16 vulns |
+| `v4_agent2_flag_it` | 32 | 0.667 | 0.818 | 0.563 | 0.125 | 89 | Conservative A2 framing under-recalls vs `confirm_it` |
+| `baseline_single_pass_fair` (`fast`) | 32 | 0.720 | 1.000 | 0.563 | 0.000 | 32 | Strong low-cost / zero-FP single-call baseline |
+| `v4_multi_temp_voting` | 32 | 0.759 | 0.846 | 0.688 | 0.125 | 123 | +38% LLM calls vs V4 with lower F1 |
+| **`v4_tool_aware_chain` (default)** | **32** | **0.774** | **0.800** | **0.750** | **0.188** | **89** | **Highest F1 & Recall (+18.8pp Recall over single-pass)** |
+
+#### B. Historical `v0.1-course-baseline` PrimeVul Ablation Summary (Console Runs)
 
 1. **Sink-Heavy 30-Sample Ablation** (15 vuln + 15 safe):
    - V3 Static Hard Filter + Truncation: `F1=0.18` (P=0.29, R=0.13)
@@ -109,19 +123,17 @@ vuln-audit web --port 8000
 2. **Stratified 4-Bucket Controlled Ablation** (n=28 balanced across sink/no-sink × vuln/safe):
    - Single-Pass + Static Hard Filter (`no_sink=safe`): `F1=0.13` (P=1.00, R=0.07, 1 LLM call)
    - Fair Single-Pass Baseline (full code): `F1=0.40` (P=0.67, R=0.29, 28 calls)
-   - V4 Tool-Aware Chain: `F1=0.62` (P=0.67, R=0.57, 67 calls)
-   - V4 without RAG: `F1=0.62` (unchanged)
-   - V4 Multi-Temp Voting (`0.0 / 0.3 / 0.7`): `F1=0.62` (+33% calls, 0 gain)
+   - V4 Tool-Aware Chain / V4 no RAG / V4 Multi-Temp Voting: `F1=0.62` (multi-temp +33% calls, 0 gain)
 
 ### Key Negative Research Takeaways
-- **Static Hard-Filtering Destroys Recall**: Short-circuiting `no_sink → safe` dropped F1 from `0.40 → 0.13` because >90% of real logic/memory vulnerabilities lack classic sinks.
+- **Static Hard-Filtering Destroys Recall**: Short-circuiting `no_sink → safe` collapsed Recall to `6.3%` (BigVul 32) and `7.0%` (PrimeVul 28) because most logic/memory bugs lack classic sinks.
 - **Metadata RAG Has Cross-Modal Mismatch**: Retrieving natural-language CVE impact descriptions via general text embeddings (`bge-m3`) added zero F1 gain on source-code auditing; hence RAG is **disabled by default** and isolated under `pip install -e ".[rag]"`.
-- **Multi-Temperature Voting Adds Cost Without Diversity Gain**: On modern reasoning/chat models, temperature perturbation (`0.0/0.3/0.7`) increased LLM calls by 33% with flat F1.
+- **Multi-Temperature Voting Adds Cost Without Gain**: Temperature voting (`0.0/0.3/0.7`) increased LLM calls by 33%–38% (`123 vs 89` on BigVul 32) with no F1 improvement over single-pass Agent 2.
 
-Reproduce benchmarks with automatic CSV + JSON logging:
+Reproduce benchmarks with automatic CSV + JSON logging (see [`docs/reproducibility.md`](docs/reproducibility.md)):
 ```bash
-python benchmarks/run_eval.py --dataset bigvul --preset v4 --limit 200
-python benchmarks/run_ablation.py --dataset bigvul --samples 32
+python benchmarks/run_eval.py --dataset bigvul --preset v4 --limit 200 --workers 6
+python benchmarks/run_ablation.py --dataset bigvul --samples 32 --workers 8
 ```
 
 ---

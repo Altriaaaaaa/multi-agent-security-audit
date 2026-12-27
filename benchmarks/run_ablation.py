@@ -7,6 +7,7 @@ vuln+sink, safe+sink, vuln+no_sink, safe+no_sink) and persisting every run to re
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import csv
 import json
 import re
@@ -67,22 +68,61 @@ def load_four_bucket_samples(dataset: str, n: int) -> list[dict[str, Any]]:
     return buckets["vs"] + buckets["ss"] + buckets["vn"] + buckets["sn"]
 
 
-def eval_config(client: Any, samples: list[dict[str, Any]], params: dict[str, Any], name: str) -> dict[str, Any]:
+def _eval_one_sample(
+    client: Any,
+    idx: int,
+    sample: dict[str, Any],
+    params: dict[str, Any],
+    name: str,
+) -> dict[str, Any] | None:
     slicer = CodeSlicer()
+    slices = slicer.slice_code(sample["code"], "c")
+    if not slices or not slices[0].get("code"):
+        return None
+    res = run_pipeline(slices[0], client, params, use_cache=False)
+    return {
+        "config": name,
+        "index": idx,
+        "label": sample["label"],
+        "sink": slices[0].get("sink_type") or "none",
+        "verdict": res.get("final_verdict", "safe"),
+        "method": res.get("final_method", ""),
+        "calls": int(res.get("_llm_calls", 0)),
+    }
+
+
+def eval_config(
+    client: Any,
+    samples: list[dict[str, Any]],
+    params: dict[str, Any],
+    name: str,
+    workers: int = 1,
+) -> dict[str, Any]:
     tp = fp = fn = tn = calls = 0
     per_sample: list[dict[str, Any]] = []
     t0 = time.time()
 
-    for idx, sample in enumerate(samples, 1):
-        slices = slicer.slice_code(sample["code"], "c")
-        if not slices or not slices[0].get("code"):
-            continue
-        res = run_pipeline(slices[0], client, params, use_cache=False)
-        verdict = res.get("final_verdict", "safe")
-        c = int(res.get("_llm_calls", 0))
-        calls += c
-        gt = sample["label"] == "vuln"
-        pred = verdict == "vuln"
+    if workers > 1:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futs = [
+                pool.submit(_eval_one_sample, client, idx, sample, params, name)
+                for idx, sample in enumerate(samples, 1)
+            ]
+            for fut in as_completed(futs):
+                row = fut.result()
+                if row is not None:
+                    per_sample.append(row)
+        per_sample.sort(key=lambda r: r["index"])
+    else:
+        for idx, sample in enumerate(samples, 1):
+            row = _eval_one_sample(client, idx, sample, params, name)
+            if row is not None:
+                per_sample.append(row)
+
+    for row in per_sample:
+        calls += int(row["calls"])
+        gt = row["label"] == "vuln"
+        pred = row["verdict"] == "vuln"
         if gt and pred:
             tp += 1
         elif not gt and pred:
@@ -91,17 +131,6 @@ def eval_config(client: Any, samples: list[dict[str, Any]], params: dict[str, An
             fn += 1
         else:
             tn += 1
-        per_sample.append(
-            {
-                "config": name,
-                "index": idx,
-                "label": sample["label"],
-                "sink": slices[0].get("sink_type") or "none",
-                "verdict": verdict,
-                "method": res.get("final_method", ""),
-                "calls": c,
-            }
-        )
 
     p = tp / (tp + fp) if (tp + fp) else 0.0
     r = tp / (tp + fn) if (tp + fn) else 0.0
@@ -130,6 +159,7 @@ def main() -> None:
     parser.add_argument("--samples", type=int, default=32, help="Total samples (divisible by 4)")
     parser.add_argument("--include-rag", action="store_true", help="Also run V4 with optional RAG enabled")
     parser.add_argument("--config", help="Path to config.yaml")
+    parser.add_argument("--workers", type=int, default=1, help="Concurrent LLM workers (default: 1)")
     parser.add_argument("--output-dir", default=str(REPORTS_DIR))
     args = parser.parse_args()
 
@@ -155,7 +185,7 @@ def main() -> None:
     all_sample_rows: list[dict[str, Any]] = []
 
     for name, params in configs:
-        res = eval_config(client, samples, params, name)
+        res = eval_config(client, samples, params, name, workers=max(1, args.workers))
         all_sample_rows.extend(res.pop("rows"))
         summary_rows.append(res)
         print(

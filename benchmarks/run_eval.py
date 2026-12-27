@@ -8,6 +8,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import csv
 import json
 import sys
@@ -107,6 +108,7 @@ def main() -> None:
     parser.add_argument("--preset", default="v4")
     parser.add_argument("--limit", type=int, default=200)
     parser.add_argument("--config", help="Path to config.yaml")
+    parser.add_argument("--workers", type=int, default=1, help="Concurrent LLM workers (default: 1)")
     parser.add_argument("--output-dir", default=str(REPORTS_DIR))
     args = parser.parse_args()
 
@@ -114,39 +116,52 @@ def main() -> None:
     client = create_llm_client(cfg)
     params = get_params(args.preset)
     samples = load_dataset(args.dataset, args.limit)
-    slicer = CodeSlicer()
 
-    print(f"Running {args.dataset} (n={len(samples)}) | preset={args.preset} | model={client.model}")
+    print(
+        f"Running {args.dataset} (n={len(samples)}) | preset={args.preset} "
+        f"| model={client.model} | workers={args.workers}"
+    )
     rows: list[dict[str, Any]] = []
     t0 = time.time()
 
-    for idx, sample in enumerate(samples, 1):
+    def _run_one(idx: int, sample: dict[str, Any]) -> dict[str, Any]:
+        slicer = CodeSlicer()
         slices = slicer.slice_code(sample["code"], sample["language"])
         if not slices or not slices[0].get("code"):
-            rows.append({"index": idx, "label": sample["label"], "sink": "none", "verdict": "skip"})
-            continue
-
+            return {"index": idx, "label": sample["label"], "sink": "none", "verdict": "skip"}
         sd = slices[0]
         t_item = time.time()
         res = run_pipeline(sd, client, params, use_cache=False)
-        rows.append(
-            {
-                "index": idx,
-                "label": sample["label"],
-                "cwe": sample.get("cwe", ""),
-                "sink": sd.get("sink_type") or "none",
-                "risk": sd.get("risk_level", ""),
-                "verdict": res.get("final_verdict", "safe"),
-                "method": res.get("final_method", ""),
-                "confidence": res.get("final_confidence", 0.0),
-                "calls": res.get("_llm_calls", 0),
-                "time_s": round(time.time() - t_item, 2),
-                "window": res.get("_window_suggestion", ""),
-                "a3_ran": res.get("_agent3_raw") is not None,
-            }
-        )
-        if idx % 20 == 0:
-            print(f"  [{idx}/{len(samples)}] elapsed={time.time() - t0:.1f}s")
+        return {
+            "index": idx,
+            "label": sample["label"],
+            "cwe": sample.get("cwe", ""),
+            "sink": sd.get("sink_type") or "none",
+            "risk": sd.get("risk_level", ""),
+            "verdict": res.get("final_verdict", "safe"),
+            "method": res.get("final_method", ""),
+            "confidence": res.get("final_confidence", 0.0),
+            "calls": res.get("_llm_calls", 0),
+            "time_s": round(time.time() - t_item, 2),
+            "window": res.get("_window_suggestion", ""),
+            "a3_ran": res.get("_agent3_raw") is not None,
+        }
+
+    if args.workers > 1:
+        with ThreadPoolExecutor(max_workers=args.workers) as pool:
+            futs = [pool.submit(_run_one, idx, s) for idx, s in enumerate(samples, 1)]
+            done = 0
+            for fut in as_completed(futs):
+                rows.append(fut.result())
+                done += 1
+                if done % 20 == 0:
+                    print(f"  [{done}/{len(samples)}] elapsed={time.time() - t0:.1f}s")
+        rows.sort(key=lambda r: r["index"])
+    else:
+        for idx, sample in enumerate(samples, 1):
+            rows.append(_run_one(idx, sample))
+            if idx % 20 == 0:
+                print(f"  [{idx}/{len(samples)}] elapsed={time.time() - t0:.1f}s")
 
     overall = compute_metrics(rows)
     has_sink = compute_metrics([r for r in rows if r.get("sink") != "none"])

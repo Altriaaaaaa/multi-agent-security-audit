@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+import threading
 import time
 from typing import Any
 
@@ -52,6 +53,7 @@ class OpenAIClient(BaseLLMClient):
             if self.base_url.endswith("/chat/completions")
             else f"{self.base_url}/models"
         )
+        self._usage_lock = threading.Lock()
         self._usage = {
             "calls": 0,
             "prompt_tokens": 0,
@@ -61,7 +63,8 @@ class OpenAIClient(BaseLLMClient):
         }
 
     def get_usage_snapshot(self) -> dict[str, Any]:
-        return dict(self._usage)
+        with self._usage_lock:
+            return dict(self._usage)
 
     def check_health(self) -> bool:
         """Verify API reachability using lightweight /models first to avoid burning tokens."""
@@ -186,11 +189,12 @@ class OpenAIClient(BaseLLMClient):
         return base + random.uniform(0.0, min(0.5, base * 0.25))
 
     def _record_usage(self, usage: dict[str, Any], latency_ms: float) -> None:
-        self._usage["calls"] += 1
-        self._usage["prompt_tokens"] += int(usage.get("prompt_tokens", 0) or 0)
-        self._usage["completion_tokens"] += int(usage.get("completion_tokens", 0) or 0)
-        self._usage["total_tokens"] += int(usage.get("total_tokens", 0) or 0)
-        self._usage["latency_ms"] += round(latency_ms, 2)
+        with self._usage_lock:
+            self._usage["calls"] += 1
+            self._usage["prompt_tokens"] += int(usage.get("prompt_tokens", 0) or 0)
+            self._usage["completion_tokens"] += int(usage.get("completion_tokens", 0) or 0)
+            self._usage["total_tokens"] += int(usage.get("total_tokens", 0) or 0)
+            self._usage["latency_ms"] += round(latency_ms, 2)
 
     def _headers(self) -> dict[str, str]:
         return {
