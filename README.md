@@ -30,7 +30,7 @@ flowchart TD
 ### Why Dual-Path + 6-Category Checklist?
 
 1. **Sink-Present Path (`confirm_it`)**: When AST/SAST flags a sink (`strcpy`, `memcpy`, `os.system`, `pickle.loads`, etc.), Agent 2 performs focused exploitability verification under a security-first framing (sanitizers must prove completeness; `sizeof(ptr)` on variable-length data is not a guard).
-2. **No-Sink Path (6-Category Checklist)**: In real-world C/C++ vulnerability datasets such as PrimeVul, **>90% of vulnerable functions contain no standard libc sink** (UAF, off-by-one, integer overflow, race conditions, missing NULL checks). Replacing open-ended "find any bug" prompts with a structured 6-category fill-in-the-blank checklist (`MEMORY`, `INTEGER`, `BOUNDARY`, `CONCURRENCY`, `ERROR PATHS`, `LOGIC`) lifted no-sink F1 from **0.62 → 0.74** on PrimeVul 200.
+2. **No-Sink Path (6-Category Checklist)**: In real-world C/C++ vulnerability datasets such as PrimeVul, **>90% of vulnerable functions contain no standard libc sink** (UAF, off-by-one, integer overflow, race conditions, missing NULL checks). Replacing open-ended "find any bug" prompts with a structured 6-category fill-in-the-blank checklist (`MEMORY`, `INTEGER`, `BOUNDARY`, `CONCURRENCY`, `ERROR PATHS`, `LOGIC`) lifted no-sink F1 from **0.624 → 0.748** on PrimeVul 200.
 3. **Blind-Spot Safety Net (`Agent 3`)**: Even when a flagged sink is genuinely safe (e.g., `memcpy(&dst, &src, sizeof(Struct))`), Agent 3 scans the remainder of the function independently and triggers `ConflictArbitrator` if it discovers an unrelated defect (such as an unguarded `malloc` / NULL dereference).
 
 ---
@@ -86,7 +86,7 @@ vuln-audit web --port 8000
 > - Default official model ID is **`deepseek-flash`** (`DeepSeek-V4.1-Flash-1214`, `thinking="disabled"` by default; also supports `--model deepseek-v4-pro` and `--thinking enabled|disabled`).
 > - The archived course baseline snapshot is permanently tagged at `v0.1-course-baseline`.
 > - All 200-sample evaluations below use **1:1 stratified sampling** (100 vulnerable + 100 safe functions) with `CodeSlicer` active (CodeQL/Semgrep plugins are supported by the aggregation protocol and were not required for the zero-build single-function C benchmark).
-> - Average cost: **~2.1–2.4 LLM calls/sample** (~494k total tokens / 105s with 10 concurrent workers for 200 samples on `deepseek-flash`).
+> - Average cost: **~2.1–2.4 LLM calls/sample** (~458k–588k total tokens / 94–103s with 10 concurrent workers for 200 samples on `deepseek-flash`).
 
 ### Main Benchmark Results (200 Stratified Samples)
 
@@ -104,7 +104,7 @@ vuln-audit web --port 8000
 > - **BigVul Clean 200**: Lifted **F1 from `0.673 → 0.720` (+4.7pp)**, **Precision +10.3pp (`0.617 → 0.720`)**, **Accuracy +8.0pp (`64.0% → 72.0%`)**, and cut **FPR by -18pp (`0.460 → 0.280`)** in **103.0s** (~458k total tokens, **15.7× faster** than v0.1).
 > - **Key v1.0 Pipeline Bug Fixes Validated by Error Analysis**: (1) Added AST coverage-guard & C control-keyword filtering to stop GNU-style/C++ functions from truncating into 153-char `else if` fragments (fixed 12 PrimeVul & 4 BigVul silent truncations); (2) Reordered JSON schema (`reasoning` before `line_numbers`, capped at ≤2 key lines) to eliminate LLM integer-enumeration loops (`[40, 41, ..., 541]`), cutting completion tokens by **>40%**; (3) Tightened C `size_guard` regex so generic `if (ret == 0)` checks no longer downgrade real sinks; (4) Prevented `ConfidenceCalibrator` from reverting explicit `ConflictArbitrator` decisions.
 
-\* *Statistical caveat*: In this 200-sample PrimeVul split, all 19 functions matching a static sink happen to be ground-truth vulnerable (`FP=0, TN=0`), making `Precision=1.00` a property of the subset distribution; that subset primarily measures sink-path **Recall** (`78.9% → 94.7%`).  
+\* *Statistical caveat*: In this 200-sample PrimeVul split, all functions matching a static sink (`n=21` in v1.0 after fixing AST truncation; `n=19` in v0.1) happen to be ground-truth vulnerable (`FP=0, TN=0`), making `Precision=1.00` a property of the subset distribution; that subset primarily measures sink-path **Recall** (`78.9% → 95.2%`).  
 *Reference context (different sample distributions)*: Literature zero-shot/fine-tuned baselines on PrimeVul include StarCoder2 7B (F1=0.03), fine-tuned CodeBERT (F1=0.21), and CPG-assisted LLMxCPG (F1=0.62–0.68). Because published full-dataset runs evaluate extreme natural imbalance (~2.7% positive), stratified F1 should be interpreted alongside FPR rather than as a 1:1 leaderboard rank.
 
 ### Controlled Ablation Results
@@ -168,7 +168,7 @@ multi-agent-security-audit/
 ├── benchmarks/                      # Reproducible evaluation & controlled ablation scripts
 ├── examples/                        # Curated C & Python vulnerable/safe sample files
 ├── docs/                            # Design evolution & historical evaluation records
-└── tests/                           # 27 offline pytest unit & integration tests (0 API key)
+└── tests/                           # 29 offline pytest unit & integration tests (0 API key)
 ```
 
 ---

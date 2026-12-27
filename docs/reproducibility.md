@@ -28,9 +28,9 @@ vuln-audit doctor
 - `data/d2a_test_set.json` — 100 D2A real-project logic/memory samples (50/50)
 - `data/test_set.json` — 59 custom C/Python samples (32 vuln / 27 safe)
 
-*(PrimeVul full test split `data/primevul_test.csv` is ~35 MB and excluded from Git; download from the official PrimeVul release and place at `data/primevul_test.csv` to run `--dataset primevul`.)*
+*(PrimeVul test split `data/primevul_test.csv` is excluded from Git; stream or download `primevul_test.jsonl` from HuggingFace / `hf-mirror.com` and convert to `data/primevul_test.csv` with columns `func,target,cwe` to run `--dataset primevul`.)*
 
-### Run 32-Sample Controlled Ablation (Auto-Logs CSV + JSON)
+### Run 32-Sample Controlled Ablation & Thinking Mode Study (Auto-Logs CSV + JSON)
 
 ```bash
 python benchmarks/run_ablation.py \
@@ -40,17 +40,34 @@ python benchmarks/run_ablation.py \
   --output-dir benchmarks/results
 ```
 
-Reference audited outputs from 2026-12-27 are tracked directly in `benchmarks/results/`:
-- `benchmarks/results/ablation_bigvul_32_2026-12-27_15-27_summary.json`
-- `benchmarks/results/ablation_bigvul_32_2026-12-27_15-27_details.csv`
-
-### Run Full 200-Sample Stratified Evaluation
+### Run Full 200-Sample Stratified Evaluation (`deepseek-flash`, Default `thinking=disabled`)
 
 ```bash
-python benchmarks/run_eval.py --dataset bigvul --preset v4 --limit 200 --workers 6
-# With PrimeVul CSV downloaded:
-python benchmarks/run_eval.py --dataset primevul --preset v4 --limit 200 --workers 6
+# BigVul Clean 200 (default model: deepseek-flash, thinking=disabled)
+python benchmarks/run_eval.py --dataset bigvul --preset v4 --limit 200 --workers 10
+
+# PrimeVul 200 (with data/primevul_test.csv prepared)
+python benchmarks/run_eval.py --dataset primevul --preset v4 --limit 200 --workers 10
+
+# Optional: compare thinking mode or stronger model
+python benchmarks/run_eval.py --dataset bigvul --preset v4 --limit 32 --workers 8 --thinking enabled
+python benchmarks/run_eval.py --dataset bigvul --preset v4 --limit 32 --workers 8 --model deepseek-v4-pro
 ```
+
+### Audited Reference Logs Tracked in Git (`benchmarks/results/`)
+
+- **PrimeVul 200 (`v1.0`, `deepseek-flash`, F1=0.800, P=0.900, FPR=0.080)**:
+  - `benchmarks/results/eval_primevul_v4_200_2026-12-27_20-29.csv`
+  - `benchmarks/results/eval_primevul_v4_200_2026-12-27_20-29_summary.json`
+- **BigVul Clean 200 (`v1.0`, `deepseek-flash`, F1=0.720, P=0.720, FPR=0.280)**:
+  - `benchmarks/results/eval_bigvul_v4_200_2026-12-27_20-30.csv`
+  - `benchmarks/results/eval_bigvul_v4_200_2026-12-27_20-30_summary.json`
+- **BigVul 32 Balanced 4-Bucket Controlled Ablation**:
+  - `benchmarks/results/ablation_bigvul_32_2026-12-27_15-27_summary.json`
+  - `benchmarks/results/ablation_bigvul_32_2026-12-27_15-27_details.csv`
+- **Thinking Mode (`enabled` vs `disabled`) Comparison on BigVul 32**:
+  - `benchmarks/results/thinking_v4_bigvul32.json`
+  - `benchmarks/results/thinking_fast_bigvul32.json`
 
 ## 3. Offline CI Verification (Zero API Cost)
 
