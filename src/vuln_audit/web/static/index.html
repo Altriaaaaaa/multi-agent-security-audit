@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VulnAudit-Agent — 多 Agent 代码安全审计台</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background: #0b1120; color: #e2e8f0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+    .code-font { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .line-hl { background: rgba(239, 68, 68, 0.22); border-left: 3px solid #ef4444; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Header -->
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-cyan-500 to-indigo-600 flex items-center justify-center font-bold text-white shadow">VA</div>
+        <div>
+          <h1 class="text-base font-semibold tracking-tight text-white">VulnAudit-Agent <span id="app-ver" class="text-xs font-normal text-cyan-400">v1.0.0</span></h1>
+          <p class="text-xs text-slate-400">Tool-Aware Multi-Agent Zero-Shot Code Security Auditor</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-slate-800 border border-slate-700 cursor-pointer">
+          <input id="demo-mode" type="checkbox" class="accent-cyan-500" />
+          <span class="text-slate-200">离线演示模式 (免 API Key)</span>
+        </label>
+        <button id="btn-config-toggle" class="px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">LLM 配置</button>
+        <a href="/docs" target="_blank" class="px-3 py-1.5 rounded-md bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-300">Swagger API</a>
+      </div>
+    </div>
+
+    <!-- Collapsible LLM Config Bar -->
+    <div id="config-drawer" class="hidden border-t border-slate-800 bg-slate-900 px-4 py-3">
+      <div class="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-5 gap-3 text-xs">
+        <div>
+          <label class="block text-slate-400 mb-1">Provider</label>
+          <select id="cfg-provider" class="w-full rounded bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-slate-100">
+            <option value="openai">OpenAI 兼容 (DeepSeek / OpenAI / GLM)</option>
+            <option value="ollama">Ollama 本地</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Base URL</label>
+          <input id="cfg-baseurl" type="text" value="https://api.deepseek.com" class="w-full rounded bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-slate-100" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Model</label>
+          <input id="cfg-model" type="text" value="deepseek-chat" class="w-full rounded bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-slate-100" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">API Key (留空则使用服务端 .env)</label>
+          <input id="cfg-apikey" type="password" placeholder="sk-..." class="w-full rounded bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-slate-100" />
+        </div>
+        <div class="flex items-end gap-2">
+          <label class="flex items-center gap-1.5 text-slate-300 pb-1.5">
+            <input id="cfg-cache" type="checkbox" checked class="accent-cyan-500" /> 启用缓存
+          </label>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="max-w-7xl w-full mx-auto px-4 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1">
+    <!-- Left: Input Panel -->
+    <section class="lg:col-span-5 flex flex-col gap-4">
+      <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-4 flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-white">1. 待审计代码输入</h2>
+          <label class="text-xs px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 cursor-pointer text-cyan-300">
+            上传 .c / .py 文件
+            <input id="file-upload" type="file" accept=".c,.h,.cpp,.py,.java" class="hidden" />
+          </label>
+        </div>
+
+        <!-- Quick Samples -->
+        <div>
+          <div class="text-xs text-slate-400 mb-1.5">一键载入典型案例：</div>
+          <div id="sample-pills" class="flex flex-wrap gap-1.5"></div>
+          <p id="sample-desc" class="text-xs text-slate-400 mt-1.5 min-h-[1rem]"></p>
+        </div>
+
+        <!-- Language + Preset Controls -->
+        <div class="grid grid-cols-2 gap-2.5 text-xs">
+          <div>
+            <label class="block text-slate-400 mb-1">语言</label>
+            <select id="inp-lang" class="w-full rounded-md bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-slate-100">
+              <option value="c">C / C++</option>
+              <option value="python">Python</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">审计管线预设</label>
+            <select id="inp-preset" class="w-full rounded-md bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-slate-100">
+              <option value="v4">V4 Tool-Aware Chain (推荐)</option>
+              <option value="fast">Fast Single-Pass (1次调用)</option>
+              <option value="v1">V1 IRIS Agent Chain</option>
+              <option value="v3">V3 Static Filter + SinglePass</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Code Textarea -->
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">源代码</label>
+          <textarea id="inp-code" rows="13" spellcheck="false"
+            class="code-font text-xs w-full rounded-lg bg-slate-950 border border-slate-700 p-3 text-slate-100 focus:outline-none focus:border-cyan-500 leading-relaxed"
+            placeholder="在此粘贴 C/C++ 或 Python 代码片段..."></textarea>
+        </div>
+
+        <!-- Optional SCA requirements -->
+        <details class="text-xs">
+          <summary class="cursor-pointer text-slate-400 hover:text-slate-200">+ 可选：粘贴 requirements.txt 同步执行 OSV.dev 供应链 SCA 扫描</summary>
+          <textarea id="inp-req" rows="3" spellcheck="false"
+            class="code-font mt-2 w-full rounded bg-slate-950 border border-slate-700 p-2 text-slate-200"
+            placeholder="requests==2.25.0&#10;pyyaml==5.3.1"></textarea>
+        </details>
+
+        <button id="btn-run"
+          class="w-full py-2.5 rounded-lg bg-gradient-to-r from-cyan-600 to-indigo-600 hover:from-cyan-500 hover:to-indigo-500 text-white font-semibold text-sm shadow transition flex items-center justify-center gap-2">
+          <span>▶ 启动多 Agent 安全审计</span>
+        </button>
+        <div id="err-box" class="hidden text-xs rounded-lg border border-red-500/40 bg-red-950/50 p-2.5 text-red-300"></div>
+      </div>
+    </section>
+
+    <!-- Right: Results & Agent Trace Panel -->
+    <section class="lg:col-span-7 flex flex-col gap-4">
+      <!-- Empty Placeholder -->
+      <div id="empty-state" class="rounded-xl border border-dashed border-slate-800 bg-slate-900/40 p-10 text-center flex flex-col items-center justify-center flex-1">
+        <div class="text-3xl mb-2">🛡️</div>
+        <h3 class="text-sm font-semibold text-slate-200">等待审计任务</h3>
+        <p class="text-xs text-slate-400 mt-1 max-w-md">
+          选择左侧任意典型案例或粘贴代码，点击「启动多 Agent 安全审计」即可查看 CodeSlicer AST 信号、Agent1 路由决策、Agent2/Agent3 推理链路与六类 Checklist 矩阵。
+        </p>
+      </div>
+
+      <!-- Report Dashboard -->
+      <div id="result-panel" class="hidden flex flex-col gap-4">
+        <!-- KPI Cards -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div class="rounded-xl border border-slate-800 bg-slate-900/80 p-3">
+            <div class="text-[11px] text-slate-400">最终裁决</div>
+            <div id="kpi-verdict" class="text-lg font-bold mt-0.5">-</div>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-slate-900/80 p-3">
+            <div class="text-[11px] text-slate-400">置信度 / CWE</div>
+            <div id="kpi-conf" class="text-lg font-bold text-cyan-300 mt-0.5">-</div>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-slate-900/80 p-3">
+            <div class="text-[11px] text-slate-400">LLM 调用 / Token</div>
+            <div id="kpi-calls" class="text-lg font-bold text-indigo-300 mt-0.5">-</div>
+          </div>
+          <div class="rounded-xl border border-slate-800 bg-slate-900/80 p-3">
+            <div class="text-[11px] text-slate-400">总耗时</div>
+            <div id="kpi-time" class="text-lg font-bold text-slate-200 mt-0.5">-</div>
+          </div>
+        </div>
+
+        <!-- Export Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-2.5 text-xs">
+          <div class="text-slate-300">分析函数：<span id="meta-slices" class="font-semibold text-white">0</span> | 模型：<span id="meta-model" class="text-cyan-400">-</span></div>
+          <div class="flex items-center gap-2">
+            <button onclick="downloadExport('sarif')" class="px-2.5 py-1 rounded bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300">导出 SARIF 2.1</button>
+            <button onclick="downloadExport('markdown')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">导出 Markdown</button>
+            <button onclick="downloadExport('json')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">导出 JSON</button>
+          </div>
+        </div>
+
+        <!-- Findings List (Multi-Agent Trace + Checklist + Highlighted Code) -->
+        <div id="findings-container" class="flex flex-col gap-4"></div>
+
+        <!-- SCA Section -->
+        <div id="sca-section" class="hidden rounded-xl border border-amber-500/30 bg-amber-950/20 p-4">
+          <h3 class="text-sm font-semibold text-amber-300 mb-2">供应链依赖漏洞 (OSV.dev SCA)</h3>
+          <div id="sca-list" class="text-xs space-y-1.5"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let SAMPLES = [];
+    let LAST_REPORT = null;
+
+    async function init() {
+      const [hRes, sRes] = await Promise.all([fetch('/api/v1/health'), fetch('/api/v1/samples')]);
+      const health = await hRes.json();
+      SAMPLES = await sRes.json();
+
+      document.getElementById('app-ver').textContent = 'v' + health.version;
+      document.getElementById('cfg-model').value = health.default_model || 'deepseek-chat';
+      document.getElementById('cfg-baseurl').value = health.default_base_url || 'https://api.deepseek.com';
+      if (!health.server_api_key_configured) {
+        document.getElementById('demo-mode').checked = true;
+      }
+
+      const pills = document.getElementById('sample-pills');
+      SAMPLES.forEach((s, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'text-xs px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition';
+        btn.textContent = `${s.title}`;
+        btn.onclick = () => selectSample(s);
+        pills.appendChild(btn);
+        if (idx === 0) selectSample(s);
+      });
+    }
+
+    function selectSample(s) {
+      document.getElementById('inp-lang').value = s.language;
+      document.getElementById('inp-code').value = s.code;
+      document.getElementById('sample-desc').textContent = `[${s.tag}] ${s.description}`;
+    }
+
+    document.getElementById('btn-config-toggle').onclick = () => {
+      document.getElementById('config-drawer').classList.toggle('hidden');
+    };
+
+    document.getElementById('file-upload').onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const text = await file.text();
+      document.getElementById('inp-code').value = text;
+      document.getElementById('inp-lang').value = file.name.endsWith('.py') ? 'python' : 'c';
+      document.getElementById('sample-desc').textContent = `已加载本地文件：${file.name}`;
+    };
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function renderChecklist(cl) {
+      if (!cl) return '';
+      const labels = [
+        ['MEMORY', cl.memory], ['INTEGER', cl.integer], ['BOUNDARY', cl.boundary],
+        ['CONCURRENCY', cl.concurrency], ['ERROR PATHS', cl.error_paths], ['LOGIC', cl.logic]
+      ];
+      const badge = (v) => {
+        const up = String(v || 'N/A').toUpperCase();
+        if (up === 'YES') return 'bg-red-500/20 text-red-300 border-red-500/40';
+        if (up === 'UNCERTAIN') return 'bg-amber-500/20 text-amber-300 border-amber-500/40';
+        if (up === 'NO') return 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40';
+        return 'bg-slate-800 text-slate-400 border-slate-700';
+      };
+      return `
+        <div class="mt-3">
+          <div class="text-[11px] font-semibold text-slate-400 uppercase mb-1.5">六类结构化 Checklist 审计矩阵</div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            ${labels.map(([k, v]) => `
+              <div class="px-2.5 py-1.5 rounded-lg border text-xs flex items-center justify-between ${badge(v)}">
+                <span>${k}</span><span class="font-bold">${escapeHtml(v)}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>`;
+    }
+
+    function renderHighlightedCode(code, highlightLines) {
+      const hlSet = new Set(highlightLines || []);
+      const lines = code.split('\n');
+      return `
+        <div class="mt-3 rounded-lg border border-slate-800 bg-slate-950 overflow-x-auto max-h-60">
+          <pre class="code-font text-xs leading-5 py-2">${lines.map((line, i) => {
+            const ln = i + 1;
+            const cls = hlSet.has(ln) ? 'line-hl px-3' : 'px-3';
+            return `<div class="${cls}"><span class="inline-block w-8 text-slate-500 select-none">${ln}</span>${escapeHtml(line)}</div>`;
+          }).join('')}</pre>
+        </div>`;
+    }
+
+    function renderTrace(f) {
+      const t = f.agent_trace || {};
+      const steps = [];
+      steps.push({
+        name: 'Layer 1 · CodeSlicer & Tool Aggregator',
+        badge: f.sink_type ? `Sink: ${f.sink_type} (${f.risk_level})` : 'No Sink (全量盲区路径)',
+        body: t.tool_report
+          ? `工具: ${(t.tool_report.tools_run || []).join(', ')} | 共识: ${t.tool_report.consensus} | 盲区: ${(t.tool_report.blind_spots || []).slice(0, 4).join(', ')}`
+          : `AST 切片行范围 ${f.line_start}-${f.line_end}`,
+      });
+      if (t.agent1) {
+        steps.push({
+          name: 'Layer 2 · Agent1 差异路由员 (不读源码)',
+          badge: `${t.agent1.initial_verdict || t.agent1.verdict || '-'} · win=${t.window_suggestion || '-'}`,
+          body: t.agent1.reasoning || '-',
+        });
+      }
+      if (t.agent2 && Object.keys(t.agent2).length) {
+        steps.push({
+          name: 'Layer 3 · Agent2 深度审查员',
+          badge: `${t.agent2.verdict || '-'} (conf=${Number(t.agent2.confidence || 0).toFixed(2)})`,
+          body: t.agent2.reasoning || '-',
+        });
+      }
+      if (t.agent3) {
+        steps.push({
+          name: 'Layer 4 · Agent3 盲区扫描安全网',
+          badge: `发现盲区 ${t.agent3.cwe_type || 'VULN'} (conf=${Number(t.agent3.confidence || 0).toFixed(2)})`,
+          body: t.agent3.reasoning || '-',
+        });
+      }
+      if (t.arbitrator || t.calibration_note) {
+        steps.push({
+          name: 'Layer 5 · 后处理 (仲裁 + 校准 + 质检)',
+          badge: t.arbitrator ? `Arbitrator winner=${t.arbitrator.winner}` : (t.calibration_note || 'passed'),
+          body: t.arbitrator ? t.arbitrator.reasoning : `最终方法: ${f.final_method}`,
+        });
+      }
+      return `
+        <div class="mt-3 space-y-2">
+          <div class="text-[11px] font-semibold text-slate-400 uppercase">多 Agent 管线执行轨迹</div>
+          ${steps.map(st => `
+            <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-2.5 text-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-semibold text-cyan-300">${escapeHtml(st.name)}</span>
+                <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-[11px]">${escapeHtml(st.badge)}</span>
+              </div>
+              <p class="text-slate-300 mt-1 leading-relaxed">${escapeHtml(st.body)}</p>
+            </div>
+          `).join('')}
+        </div>`;
+    }
+
+    function renderReport(report, sourceCode) {
+      LAST_REPORT = report;
+      document.getElementById('empty-state').classList.add('hidden');
+      document.getElementById('result-panel').classList.remove('hidden');
+
+      const hasVuln = report.vulnerable_count > 0;
+      const vEl = document.getElementById('kpi-verdict');
+      vEl.textContent = hasVuln ? `发现 ${report.vulnerable_count} 处漏洞` : '未检出漏洞 (SAFE)';
+      vEl.className = 'text-lg font-bold mt-0.5 ' + (hasVuln ? 'text-red-400' : 'text-emerald-400');
+
+      const topFinding = report.findings.find(f => f.final_verdict === 'vuln') || report.findings[0];
+      document.getElementById('kpi-conf').textContent = topFinding
+        ? `${(topFinding.final_confidence * 100).toFixed(0)}% · ${topFinding.cwe_id || topFinding.sink_category}`
+        : '-';
+      document.getElementById('kpi-calls').textContent = `${report.total_usage.calls} 次 / ${report.total_usage.total_tokens}`;
+      document.getElementById('kpi-time').textContent = `${(report.total_usage.latency_ms / 1000).toFixed(2)}s`;
+      document.getElementById('meta-slices').textContent = report.total_slices;
+      document.getElementById('meta-model').textContent = report.model || '-';
+
+      const container = document.getElementById('findings-container');
+      container.innerHTML = report.findings.map(f => {
+        const isV = f.final_verdict === 'vuln';
+        const borderCls = isV ? 'border-red-500/40' : 'border-emerald-500/30';
+        const tagCls = isV ? 'bg-red-500/20 text-red-300' : 'bg-emerald-500/20 text-emerald-300';
+        return `
+          <article class="rounded-xl border ${borderCls} bg-slate-900/80 p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded text-xs font-bold ${tagCls}">${isV ? 'VULNERABLE' : 'SAFE'}</span>
+                <span class="font-semibold text-white code-font text-sm">${escapeHtml(f.function_name)}()</span>
+                <span class="text-xs text-slate-400">L${f.line_start}-${f.line_end}</span>
+              </div>
+              <div class="text-xs text-slate-400">
+                ${f.cwe_id ? `<span class="text-amber-300 font-semibold mr-2">${escapeHtml(f.cwe_id)}</span>` : ''}
+                <span>Method: <code class="text-slate-200">${escapeHtml(f.final_method)}</code></span>
+              </div>
+            </div>
+            <p class="text-xs text-slate-200 mt-2.5 leading-relaxed"><span class="text-slate-400">核心结论：</span>${escapeHtml(f.reasoning)}</p>
+            ${f.remediation ? `<p class="text-xs text-emerald-300 mt-1.5"><span class="text-slate-400">修复建议：</span>${escapeHtml(f.remediation)}</p>` : ''}
+            ${renderChecklist(f.checklist)}
+            ${renderTrace(f)}
+            ${renderHighlightedCode(sourceCode, f.line_numbers)}
+          </article>`;
+      }).join('');
+
+      const scaSec = document.getElementById('sca-section');
+      const scaList = document.getElementById('sca-list');
+      if (report.sca_vulnerabilities && report.sca_vulnerabilities.length > 0) {
+        scaSec.classList.remove('hidden');
+        scaList.innerHTML = report.sca_vulnerabilities.map(v => `
+          <div class="flex flex-wrap justify-between gap-2 rounded bg-slate-950/60 px-3 py-2 border border-amber-500/20">
+            <span><strong class="text-amber-300">${escapeHtml(v.cve_id)}</strong> · ${escapeHtml(v.package)}==${escapeHtml(v.version)}</span>
+            <span class="text-slate-300">Severity: ${escapeHtml(v.severity)} | Fixed: ${escapeHtml(v.fixed_version || 'N/A')}</span>
+          </div>
+        `).join('');
+      } else {
+        scaSec.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('btn-run').onclick = async () => {
+      const btn = document.getElementById('btn-run');
+      const errBox = document.getElementById('err-box');
+      errBox.classList.add('hidden');
+
+      const code = document.getElementById('inp-code').value;
+      if (!code.trim()) {
+        errBox.textContent = '请先输入或上传待审计的源代码。';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.innerHTML = '<span>⏳ 多 Agent 正在分析中...</span>';
+      try {
+        const res = await fetch('/api/v1/audit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            code,
+            language: document.getElementById('inp-lang').value,
+            preset: document.getElementById('inp-preset').value,
+            provider: document.getElementById('cfg-provider').value,
+            base_url: document.getElementById('cfg-baseurl').value,
+            model: document.getElementById('cfg-model').value,
+            api_key: document.getElementById('cfg-apikey').value,
+            use_cache: document.getElementById('cfg-cache').checked,
+            demo_mode: document.getElementById('demo-mode').checked,
+            requirements_txt: document.getElementById('inp-req').value,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || '审计请求失败');
+        renderReport(data, code);
+      } catch (err) {
+        errBox.textContent = '错误：' + err.message;
+        errBox.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<span>▶ 启动多 Agent 安全审计</span>';
+      }
+    };
+
+    async function downloadExport(fmt) {
+      if (!LAST_REPORT) return;
+      const res = await fetch('/api/v1/export', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ report: LAST_REPORT, format: fmt }),
+      });
+      const text = await res.text();
+      const ext = fmt === 'sarif' ? 'sarif.json' : fmt === 'markdown' ? 'md' : 'json';
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `vuln_audit_report.${ext}`;
+      a.click();
+    }
+
+    init();
+  </script>
+</body>
+</html>

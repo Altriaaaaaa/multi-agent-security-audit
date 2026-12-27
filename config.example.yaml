@@ -1,0 +1,49 @@
+# =============================================================================
+# VulnAudit-Agent Configuration Template
+# Copy to config.yaml or override via environment variables / CLI flags.
+# Supports ${ENV_VAR} expansion from process env and .env file.
+# =============================================================================
+
+llm:
+  provider: "openai"                # openai (OpenAI-compatible) | ollama
+  base_url: "https://api.deepseek.com"
+  model: "deepseek-chat"
+  api_key: "${DEEPSEEK_API_KEY}"
+  temperature: 0.1
+  max_tokens: 2048
+  timeout: 120
+  max_retries: 3
+  # Optional provider-specific body fields (e.g. ZhipuAI GLM: {"thinking": {"type": "disabled"}})
+  extra_body: {}
+
+ollama:
+  host: "http://localhost:11434"
+  model: "deepseek-r1:8b"
+  temperature: 0.1
+  max_tokens: 2048
+  timeout: 180
+  max_retries: 3
+
+pipeline:
+  preset: "v4"                      # v4 (default) | fast | v1 | v2 | v3
+  enable_rag: false                 # Off by default (ablation showed 0 F1 gain for metadata RAG)
+  tools: ["codeslicer"]             # codeslicer (built-in) | optional: semgrep, codeql
+
+scanner:
+  supported_languages: ["c", "python"]
+  enable_dataflow: true
+  enable_sanitization: true
+
+cache:
+  enabled: true
+  cache_dir: "./.cache/vuln_audit"
+  ttl_hours: 24
+
+rag:
+  vector_db_path: "./data/vector_db"
+  embedding_model: "BAAI/bge-m3"
+  top_k: 3
+  similarity_threshold: 0.35
+
+logging:
+  level: "INFO"                     # DEBUG | INFO | WARNING | ERROR

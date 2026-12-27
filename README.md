@@ -1,137 +1,168 @@
-# 基于大语言模型的代码漏洞审计
+# VulnAudit-Agent
 
-课程大作业。零样本 LLM + 多 Agent 协同 + 结构化六类审计清单。
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![SARIF 2.1.0](https://img.shields.io/badge/SARIF-2.1.0-emerald.svg)](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html)
+[![Offline CI](https://github.com/Altriaaaaaa/multi-agent-security-audit/actions/workflows/ci.yml/badge.svg)](https://github.com/Altriaaaaaa/multi-agent-security-audit/actions/workflows/ci.yml)
 
-## 最终成绩
+**Tool-Aware Multi-Agent Zero-Shot Code Security Auditor** — combining lightweight AST static signal extraction (`tree-sitter`), dual-path multi-agent LLM reasoning (`Tool-Aware Chain + 6-Category Checklist`), post-processing arbitration, supply-chain SCA (`OSV.dev`), **SARIF 2.1.0** reporting, and a **FastAPI + Single-Page HTML** interactive audit console.
 
-| 数据集 | F1 | Precision | Recall | FPR | 样本 |
-|--------|:---:|:---------:|:------:|:---:|:---:|
-| PrimeVul | **0.77** | 0.78 | 0.75 | 0.21 | 200 分层 |
-| BigVul (clean) | **0.67** | 0.62 | 0.74 | 0.46 | 200 分层 |
-| PrimeVul 有 sink 子集 | **0.88** | 1.00 | 0.79 | — | 19 |
-| PrimeVul 无 sink 子集 | **0.74** | 0.74 | 0.74 | — | 181 |
+> **Core Principle**: Static analyzers provide **deterministic signals & blind-spot boundaries**, never hard filters; LLM agents perform **semantic verification and blind-spot discovery**.
 
-零样本（无微调），DeepSeek V4 Flash，200 样本分层采样。对比学术界：StarCoder2 7B (F1=0.03)、CodeBERT 微调 (F1=0.21)、LLMxCPG (F1=0.62-0.68，需 CPG 输入)。
+---
 
-## 消融实验
+## Architecture (V4 Tool-Aware Chain)
 
-| 配置 | F1 | P | R |
-|------|:---:|:---:|:---:|
-| V3 基线（静态拦截 + 截断） | 0.18 | 0.29 | 0.13 |
-| Fair 单次（完整代码 + confirm_it） | 0.67 | 0.57 | 0.80 |
-| V4 无 RAG | 0.70 | 0.54 | 1.00 |
-| **V4 完整** | **0.77** | **0.78** | **0.75** |
-
-三层 Agent 架构 + confirm_it 仲裁 + checklist 六类审计，无 RAG 贡献。
-
-## 架构
-
-```
-V4: Tool-Aware Chain + Checklist
-
-有 sink 路径                      无 sink 路径
-A1: 工具报告 → 窗口策略            A1: 工具报告 → full 窗口
-A2: confirm_it 验证 sink           A2: checklist 六类专项审计
-A3: checklist 补漏盲区
-    ↓                                  ↓
-后处理: ConflictArbitrator + ConfidenceCalibrator + OutputQualityChecker
+```mermaid
+flowchart TD
+    A["Source Code (C / C++ / Python)"] --> B["CodeSlicer (tree-sitter AST)<br/>Sink Call Graph + Intra-procedural DataFlow + Sanitization"]
+    B --> C["Tool Aggregator<br/>CodeSlicer (built-in) + Optional Semgrep / CodeQL Plugins<br/>Consensus Analysis & Blind-Spot Identification"]
+    C --> D["Agent 1 · Tool Integrator<br/>(Reads Tool Reports ONLY, Never Raw Code)<br/>Decides Window Strategy & Blind-Spot Risk"]
+    D -->|"Sink Detected (iris / medium)"| E1["Agent 2 · Focused Verifier (confirm_it)<br/>Verify Reachability & Sanitizer Bypassability"]
+    D -->|"No Sink (full window)"| E2["Agent 2 · 6-Category Checklist Audit<br/>MEMORY · INTEGER · BOUNDARY · CONCURRENCY · ERROR · LOGIC"]
+    E1 -->|"A2 = safe/uncertain or high blind-spot"| F["Agent 3 · Blind-Spot Safety Net<br/>Full-Function 6-Category Checklist (Find-Only)"]
+    E1 -->|"A2 = confirmed_vuln"| G
+    E2 --> G["Post-Processing Chain<br/>ConflictArbitrator (1 call on conflict) → ConfidenceCalibrator → OutputQualityChecker"]
+    F --> G
+    G --> H["Outputs: Rich CLI · JSON · Markdown · SARIF 2.1.0 · FastAPI Web UI"]
 ```
 
-### checklist 六类审计
+### Why Dual-Path + 6-Category Checklist?
 
-| 类别 | 检测内容 |
-|------|---------|
-| MEMORY | UAF / 双重释放 / 内存泄漏 |
-| INTEGER | 溢出 / 截断 / 符号转换 |
-| BOUNDARY | 越界 / off-by-one |
-| CONCURRENCY | 竞态 / TOCTOU / 死锁 |
-| ERROR PATHS | 空指针 / 资源泄漏 / 返回值忽略 |
-| LOGIC | 条件错误 / 缺分支 / 索引越界 |
+1. **Sink-Present Path (`confirm_it`)**: When AST/SAST flags a sink (`strcpy`, `memcpy`, `os.system`, `pickle.loads`, etc.), Agent 2 performs focused exploitability verification under a security-first framing (sanitizers must prove completeness; `sizeof(ptr)` on variable-length data is not a guard).
+2. **No-Sink Path (6-Category Checklist)**: In real-world C/C++ vulnerability datasets such as PrimeVul, **>90% of vulnerable functions contain no standard libc sink** (UAF, off-by-one, integer overflow, race conditions, missing NULL checks). Replacing open-ended "find any bug" prompts with a structured 6-category fill-in-the-blank checklist (`MEMORY`, `INTEGER`, `BOUNDARY`, `CONCURRENCY`, `ERROR PATHS`, `LOGIC`) lifted no-sink F1 from **0.62 → 0.74** on PrimeVul 200.
+3. **Blind-Spot Safety Net (`Agent 3`)**: Even when a flagged sink is genuinely safe (e.g., `memcpy(&dst, &src, sizeof(Struct))`), Agent 3 scans the remainder of the function independently and triggers `ConflictArbitrator` if it discovers an unrelated defect (such as an unguarded `malloc` / NULL dereference).
 
-## 第三方库 / 供应链分析
+---
 
-独立 SCA 模块，查询 OSV.dev API 检测依赖库已知漏洞：
+## Quickstart (30 Seconds)
+
+### 1. Install
 
 ```bash
-cd code-audit
-python -m src.main <project_dir> --sca
+git clone https://github.com/Altriaaaaaa/multi-agent-security-audit.git
+cd multi-agent-security-audit
+
+# Core CLI + AST scanner + SARIF reporting (zero heavy ML/binary dependencies)
+pip install -e .
+
+# With FastAPI Web Demo & dev test suite (recommended)
+pip install -e ".[web,dev]"
 ```
 
-支持 `requirements.txt`（PyPI）和 `pom.xml`（Maven），结果带 24h 本地缓存。
-
-## 快速开始
-
-### 环境
+### 2. Configure API Key
 
 ```bash
-pip install -r code-audit/requirements.txt
-cp .env.example .env  # 填入 DEEPSEEK_API_KEY 和 SILICONFLOW_API_KEY
+cp .env.example .env
+# Fill in DEEPSEEK_API_KEY (or OPENAI_API_KEY / GLM_API_KEY)
+# Or run offline Web Demo Mode / local Ollama with zero API keys
 ```
 
-### 评测
+### 3. Run CLI or Launch Web Demo
 
 ```bash
-cd code-audit
+# Check environment & optional plugins
+vuln-audit doctor
 
-# 200 样本 PrimeVul 评测（分层 100v+100s）
-python scripts/eval_200_primevul.py
+# Audit a single C or Python file (V4 default)
+vuln-audit scan examples/cwe120_01.c
 
-# 200 样本 BigVul 评测
-python scripts/eval_200_bigvul.py
+# Audit a directory + OSV.dev SCA dependency check + export SARIF 2.1.0
+vuln-audit scan examples/demo_project --sca --format sarif -o reports/audit.sarif.json
 
-# 消融实验
-python scripts/ablation_30.py
+# Fast single-call mode (1 LLM call/function)
+vuln-audit scan examples/py_cwe78_01.py --preset fast --format markdown
 
-# 快速测试（30 样本）
-python scripts/quick_sink_test.py
+# Launch FastAPI Web Demo + Swagger UI (/docs)
+vuln-audit web --port 8000
+# Open http://127.0.0.1:8000 (supports built-in Offline Demo Mode without API key!)
 ```
 
-### LLM 提供商
+---
 
-编辑 `code-audit/config.yaml`：
+## Benchmark & Ablation Results (Zero-Shot, DeepSeek V4 Flash)
 
-```yaml
-llm:
-  provider: "openai"
-  api_key: "${DEEPSEEK_API_KEY}"
-  base_url: "https://api.deepseek.com"
-  model: "deepseek-chat"
+> **Evaluation Scope & Reproducibility Notes**:
+> - The archived course baseline snapshot is permanently tagged at `v0.1-course-baseline`.
+> - All 200-sample evaluations below use **1:1 stratified sampling** (100 vulnerable + 100 safe functions) with `CodeSlicer` active (CodeQL/Semgrep plugins are supported by the aggregation protocol and were not required for the zero-build single-function C benchmark).
+> - Average cost: **~2.1 LLM calls/sample** (~¥1 per 200 samples on DeepSeek `deepseek-chat`).
+
+### Main Benchmark Results (200 Stratified Samples)
+
+| Dataset | Overall F1 | Precision | Recall | FPR | Has-Sink Subset | No-Sink Subset |
+|---|:---:|:---:|:---:|:---:|---|---|
+| **PrimeVul (200, V4)** | **0.765** (`0.77`) | 0.781 | 0.750 | 0.210 | n=19, R=0.789, F1=0.882* | n=181, P=0.741, R=0.741, **F1=0.741** |
+| **PrimeVul (200, V4 + A3 active)** | **0.784** (`0.78`) | 0.788 | 0.780 | 0.210 | n=19, R=0.947, F1=0.973* | n=181, P=0.741, R=0.741, **F1=0.741** |
+| PrimeVul (200, Pre-Checklist V4) | 0.674 | 0.787 | 0.590 | 0.160 | n=19, R=0.789, F1=0.882* | n=181, P=0.733, R=0.543, F1=0.624 |
+| **BigVul Clean (200, V4)** | **0.673** (`0.67`) | 0.617 | 0.740 | 0.460 | n=45, P=0.657, R=0.885, F1=0.754 | n=155, P=0.600, R=0.689, F1=0.642 |
+
+\* *Statistical caveat*: In this 200-sample PrimeVul split, all 19 functions matching a static sink happen to be ground-truth vulnerable (`FP=0, TN=0`), making `Precision=1.00` a property of the subset distribution; that subset primarily measures sink-path **Recall** (`78.9% → 94.7%`).  
+*Reference context (different sample distributions)*: Literature zero-shot/fine-tuned baselines on PrimeVul include StarCoder2 7B (F1=0.03), fine-tuned CodeBERT (F1=0.21), and CPG-assisted LLMxCPG (F1=0.62–0.68). Because published full-dataset runs evaluate extreme natural imbalance (~2.7% positive), stratified F1 should be interpreted alongside FPR rather than as a 1:1 leaderboard rank.
+
+### Controlled Ablation Findings (Historical `v0.1-course-baseline` Console Runs)
+
+1. **Sink-Heavy 30-Sample Ablation** (15 vuln + 15 safe):
+   - V3 Static Hard Filter + Truncation: `F1=0.18` (P=0.29, R=0.13)
+   - Fair Single-Pass (full code + `confirm_it`): `F1=0.67` (P=0.57, R=0.80)
+   - V4 without RAG: `F1=0.70` (P=0.54, R=1.00)
+   - V4 with RAG (NVD+KEV 59k docs, `bge-m3`): `F1=0.70` (P=0.54, R=1.00) — **zero F1 delta**
+2. **Stratified 4-Bucket Controlled Ablation** (n=28 balanced across sink/no-sink × vuln/safe):
+   - Single-Pass + Static Hard Filter (`no_sink=safe`): `F1=0.13` (P=1.00, R=0.07, 1 LLM call)
+   - Fair Single-Pass Baseline (full code): `F1=0.40` (P=0.67, R=0.29, 28 calls)
+   - V4 Tool-Aware Chain: `F1=0.62` (P=0.67, R=0.57, 67 calls)
+   - V4 without RAG: `F1=0.62` (unchanged)
+   - V4 Multi-Temp Voting (`0.0 / 0.3 / 0.7`): `F1=0.62` (+33% calls, 0 gain)
+
+### Key Negative Research Takeaways
+- **Static Hard-Filtering Destroys Recall**: Short-circuiting `no_sink → safe` dropped F1 from `0.40 → 0.13` because >90% of real logic/memory vulnerabilities lack classic sinks.
+- **Metadata RAG Has Cross-Modal Mismatch**: Retrieving natural-language CVE impact descriptions via general text embeddings (`bge-m3`) added zero F1 gain on source-code auditing; hence RAG is **disabled by default** and isolated under `pip install -e ".[rag]"`.
+- **Multi-Temperature Voting Adds Cost Without Diversity Gain**: On modern reasoning/chat models, temperature perturbation (`0.0/0.3/0.7`) increased LLM calls by 33% with flat F1.
+
+Reproduce benchmarks with automatic CSV + JSON logging:
+```bash
+python benchmarks/run_eval.py --dataset bigvul --preset v4 --limit 200
+python benchmarks/run_ablation.py --dataset bigvul --samples 32
 ```
 
-## 项目结构
+---
 
-```
-├── code-audit/
-│   ├── src/
-│   │   ├── llm/pipeline/
-│   │   │   ├── orchestrator.py     # 管道编排 + 预设
-│   │   │   ├── llm_strategy.py     # 三级 Agent + 所有 prompt
-│   │   │   ├── static_decision.py  # 静态决策层
-│   │   │   ├── code_window.py      # 动态窗口
-│   │   │   └── post_processor.py   # 仲裁+校准+质量检查
-│   │   ├── scanner/
-│   │   │   ├── code_slicer.py      # AST sink 检测 + 数据流
-│   │   │   ├── tool_aggregator.py  # 多工具结果聚合
-│   │   │   ├── codeql_runner.py    # CodeQL 批量运行
-│   │   │   └── semgrep_runner.py   # Semgrep 批量运行
-│   │   └── rag/
-│   │       └── vector_store.py     # ChromaDB + bge-m3 嵌入
-│   ├── scripts/                    # 评测脚本
-│   ├── data/
-│   │   ├── bigvul_clean_200.json   # BigVul 干净测试集
-│   │   └── bigvul_test_set.json   # BigVul 旧测试集
-│   └── deprecated/                 # 废弃代码（备查）
-├── shared/                         # LLM 客户端
-├── docs/                           # 完整文档（12 篇）
-└── .env.example
+## Project Structure
+
+```text
+multi-agent-security-audit/
+├── pyproject.toml                   # Package metadata, optional extras [web/rag/dev], CLI entry
+├── config.example.yaml              # YAML config template with ${ENV_VAR} expansion
+├── src/vuln_audit/
+│   ├── config.py / schemas.py       # Pydantic settings & typed AuditReport / FindingResult
+│   ├── engine.py                    # High-level AuditEngine facade (snippet / file / directory)
+│   ├── cli.py                       # `vuln-audit scan | doctor | web`
+│   ├── llm/                         # OpenAI-compatible client (429/5xx backoff), Ollama, JSON parser
+│   ├── scanner/                     # tree-sitter CodeSlicer (C/Py), DataFlow, Sanitization, SCA, optional Semgrep/CodeQL
+│   ├── pipeline/                    # V4 orchestrator, presets, dynamic windows, prompts, strategies, post-processor
+│   ├── rag/                         # Optional lazy-imported ChromaDB extension (off by default)
+│   ├── reporting/                   # Rich CLI, JSON, Markdown, SARIF 2.1.0 exporters
+│   └── web/                         # FastAPI REST server + single-page HTML console
+├── benchmarks/                      # Reproducible evaluation & controlled ablation scripts
+├── examples/                        # Curated C & Python vulnerable/safe sample files
+├── docs/                            # Design evolution & historical evaluation records
+└── tests/                           # 27 offline pytest unit & integration tests (0 API key)
 ```
 
-## 文档索引
+---
 
-| 文档 | 内容 |
-|------|------|
-| [10-v4-evaluation.md](docs/10-v4-evaluation.md) | V4 最终评测结果与方法 |
-| [11-project-journey.md](docs/11-project-journey.md) | 完整探索历程（6 阶段） |
-| [07-architecture-evolution.md](docs/07-architecture-evolution.md) | 架构演进记录 |
-| [06-phase2-debug-log.md](docs/06-phase2-debug-log.md) | 早期调试记录 |
-| [12-usage-guide.md](docs/12-usage-guide.md) | 详细使用指南 |
+## Development & Testing
+
+```bash
+# Run full offline test suite (AST, JSON parser, V4 E2E mock, retries, SARIF, FastAPI)
+pytest tests/ -v
+```
+
+## Limitations & Roadmap
+
+- **Intra-Procedural Static Context**: Current `DataFlowAnalyzer` operates within single functions; cross-file/inter-procedural call-graph slicing is a planned enhancement.
+- **Code-Specialized RAG**: Replacing text embeddings + CVE summaries with code-specialized embeddings (e.g., UniXcoder/CodeBERT) over paired vulnerable/patched diffs (CVEfixes) remains an open research direction.
+- **Project-Level Context**: Integrating repository symbol indexing and Git diff-scoped PR auditing in GitHub Actions.
+
+## License
+
+MIT License — see [LICENSE](LICENSE).
