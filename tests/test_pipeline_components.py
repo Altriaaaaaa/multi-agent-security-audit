@@ -85,7 +85,10 @@ def test_post_processor_arbitration_calibration_and_quality() -> None:
     cal = ConfidenceCalibrator()
     after_cal = cal.process(after_arb, {}, {})
     assert after_cal["final_verdict"] == "vuln"
-    assert "A3_blind_spot_independent" in after_cal.get("_calibration_note", "")
+    # When ConflictArbitrator already decided, ConfidenceCalibrator must not revert it
+    after_arb_low = dict(after_arb)
+    after_arb_low["_agent3_raw"] = {"has_vulnerability": True, "confidence": 0.78, "reasoning": "UAF=YES"}
+    assert cal.process(after_arb_low, {}, {})["final_verdict"] == "vuln"
 
     qc = OutputQualityChecker()
     empty_res = qc.process({"final_verdict": "vuln", "final_confidence": 0.99, "llm_reasoning": ""}, {}, {})

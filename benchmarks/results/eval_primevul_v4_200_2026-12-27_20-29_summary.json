@@ -1,0 +1,47 @@
+{
+  "dataset": "primevul",
+  "preset": "v4",
+  "model": "deepseek-flash",
+  "timestamp": "2026-12-27T20:29:51",
+  "elapsed_s": 93.67,
+  "usage": {
+    "calls": 432,
+    "prompt_tokens": 508368,
+    "completion_tokens": 80030,
+    "total_tokens": 588398,
+    "latency_ms": 920899.0399999999
+  },
+  "overall": {
+    "n": 200,
+    "tp": 72,
+    "fp": 8,
+    "tn": 92,
+    "fn": 28,
+    "precision": 0.9,
+    "recall": 0.72,
+    "f1": 0.8,
+    "fpr": 0.08
+  },
+  "has_sink": {
+    "n": 21,
+    "tp": 20,
+    "fp": 0,
+    "tn": 0,
+    "fn": 1,
+    "precision": 1.0,
+    "recall": 0.9524,
+    "f1": 0.9756,
+    "fpr": 0.0
+  },
+  "no_sink": {
+    "n": 179,
+    "tp": 52,
+    "fp": 8,
+    "tn": 92,
+    "fn": 27,
+    "precision": 0.8667,
+    "recall": 0.6582,
+    "f1": 0.7482,
+    "fpr": 0.08
+  }
+}

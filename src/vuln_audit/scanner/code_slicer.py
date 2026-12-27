@@ -30,6 +30,11 @@ except ImportError:
     _HAS_JAVA = False
 
 
+_C_CONTROL_KEYWORDS: frozenset[str] = frozenset(
+    {"if", "else", "for", "while", "switch", "case", "CASE", "return", "do", "goto"}
+)
+
+
 class CodeSlicer:
     """Extract function-level code slices with AST sink, data-flow, and sanitization context."""
 
@@ -68,19 +73,34 @@ class CodeSlicer:
 
         slices: list[dict[str, Any]] = []
         func_node_type = "method_declaration" if language == "java" else "function_definition"
-        func_nodes = self._find_nodes(root, func_node_type)
-        if not func_nodes:
-            func_nodes = [root]
+        raw_func_nodes = self._find_nodes(root, func_node_type)
 
-        # Also inspect top-level ERROR nodes (truncated / incomplete C snippets)
-        error_nodes = self._find_nodes(root, "ERROR")
-        for err_node in error_nodes:
-            inside_func = any(
-                fn.start_byte <= err_node.start_byte and err_node.end_byte <= fn.end_byte
-                for fn in func_nodes
-            )
-            if not inside_func and err_node.end_byte - err_node.start_byte > 10:
-                func_nodes.append(err_node)
+        # Filter out bogus C function_definition nodes caused by missing return types / macros
+        # (e.g. tree-sitter-c mis-parsing `else if (...) { ... }` as a function named `if`).
+        func_nodes: list[Any] = []
+        for fn in raw_func_nodes:
+            if language == "c":
+                fname = self._extract_function_name(fn, language)
+                if fname in _C_CONTROL_KEYWORDS:
+                    continue
+            func_nodes.append(fn)
+
+        # Coverage guard: if parsed function nodes cover <50% of a substantial snippet
+        # (e.g. GNU-style function missing return type or C++ class method parsed as ERROR),
+        # fall back to the full root translation unit so we never silently drop 95%+ of code.
+        total_covered = sum(fn.end_byte - fn.start_byte for fn in func_nodes)
+        if not func_nodes or (len(code_bytes) > 120 and total_covered < len(code_bytes) * 0.5):
+            func_nodes = [root]
+        else:
+            # Also inspect top-level ERROR nodes (truncated / incomplete C snippets)
+            error_nodes = self._find_nodes(root, "ERROR")
+            for err_node in error_nodes:
+                inside_func = any(
+                    fn.start_byte <= err_node.start_byte and err_node.end_byte <= fn.end_byte
+                    for fn in func_nodes
+                )
+                if not inside_func and err_node.end_byte - err_node.start_byte > 10:
+                    func_nodes.append(err_node)
 
         for func_node in func_nodes:
             func_code = code_bytes[func_node.start_byte : func_node.end_byte].decode(

@@ -109,6 +109,31 @@ def safe(user_input):
         assert len(slices) == 1
         assert slices[0]["sink_type"] is None
 
+    def test_c_gnu_missing_return_type_not_truncated_to_if(self) -> None:
+        code = """
+setup_seccomp(const char *arch, char *dst, const char *src)
+{
+    int ret = 0;
+    if (ret == 0) {
+        strcpy(dst, src);
+    } else if (arch != NULL) {
+        ret = 1;
+    }
+    /* Padding to ensure snippet exceeds coverage threshold cleanly */
+    if (ret != 0) {
+        return ret;
+    }
+    return 0;
+}
+"""
+        slices = self.slicer.slice_code(code, "c")
+        assert len(slices) == 1
+        assert slices[0]["function_name"] != "if"
+        assert len(slices[0]["code"]) >= len(code.strip()) * 0.8
+        assert slices[0]["sink_type"] == "strcpy"
+        # `if (ret == 0)` must NOT falsely trigger `size_guard`
+        assert "size_guard" not in slices[0]["sanitization_detail"]
+
     def test_python_parameterized_query_downgrades_risk(self) -> None:
         code = '''
 def safe(cursor, user_id):

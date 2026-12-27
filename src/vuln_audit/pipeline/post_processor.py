@@ -97,7 +97,7 @@ class ConfidenceCalibrator:
         a3 = result.get("_agent3_raw", {})
         notes: list[str] = []
 
-        if a3:
+        if a3 and not result.get("_arbitrator_raw"):
             a3_has_vuln = bool(a3.get("has_vulnerability", False))
             a3_conf = float(a3.get("confidence", 0.5))
             is_independent = self._different_finding(a2, a3)

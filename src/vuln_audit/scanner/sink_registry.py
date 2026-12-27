@@ -176,7 +176,7 @@ SINKS: dict[str, dict[str, list[str]]] = {
 SANITIZATION_PATTERNS: dict[str, list[tuple[str, str]]] = {
     "c": [
         (r"if\s*\(.*(?:str)?len\s*\([^)]*\).*?[<>=!]+\s*(?:sizeof|MAX|SIZE|BUFSIZ|LIMIT|BUFFER|LEN)(?![a-zA-Z])", "length_check"),
-        (r"if\s*\([^)]*?[<>=!]+\s*(?:\d+|sizeof|MAX|SIZE|BUFSIZ|LIMIT|BUFFER|LEN)(?![a-zA-Z])", "size_guard"),
+        (r"if\s*\([^)]*?[<>=!]+\s*(?:sizeof|MAX|SIZE|BUFSIZ|LIMIT|BUFFER|LEN)(?![a-zA-Z])", "size_guard"),
         (r"if\s*\([^)]*?\b(?:len|size|count|length|n)\b\s*[<>=!]+\s*\d+\s*\)", "numeric_bound"),
         (r"if\s*\(.*\bsizeof\s*\(?[^)]*\)?\s*[<>=!]", "sizeof_bound"),
         (r"snprintf\s*\(", "safe_snprintf"),

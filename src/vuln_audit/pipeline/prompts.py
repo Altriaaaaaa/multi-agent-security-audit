@@ -75,8 +75,8 @@ CONFIDENCE GUIDELINE:
 - possible but uncertain → 0.65-0.79 (still VULNERABLE)
 - safe only if provably unreachable or fully sanitized → 0.70-1.0
 
-Return raw JSON (no markdown):
-{{"verdict":"vulnerable"|"safe","confidence":0.0-1.0,"cwe_type":"CWE-XXX or empty","line_numbers":[],"reasoning":"exploit analysis","remediation":"concise fix or empty"}}"""
+Return raw JSON (no markdown; put reasoning before line_numbers; list at most 2 key line numbers):
+{{"verdict":"vulnerable"|"safe","confidence":0.0-1.0,"cwe_type":"CWE-XXX or empty","reasoning":"concise exploit analysis","remediation":"concise fix or empty","line_numbers":[]}}"""
 
 VERIFIER_PROMPT = """Re-examine this security finding against the CWE definition.
 
@@ -183,8 +183,8 @@ RULES:
 - Only return safe if ALL six categories are clearly NO
 - Be specific: name the variable, the line, the exact condition
 
-Return raw JSON (no markdown):
-{{"verdict":"vulnerable"|"safe","confidence":0.0-1.0,"cwe_type":"CWE-XXX or empty","line_numbers":[],"reasoning":"UAF=[answer] INT=[answer] BOUND=[answer] RACE=[answer] ERR=[answer] LOGIC=[answer] | details","remediation":"concise fix or empty"}}"""
+Return raw JSON (no markdown; list at most 2 key line numbers):
+{{"verdict":"vulnerable"|"safe","confidence":0.0-1.0,"cwe_type":"CWE-XXX or empty","reasoning":"UAF=[answer] INT=[answer] BOUND=[answer] RACE=[answer] ERR=[answer] LOGIC=[answer] | concise details","remediation":"concise fix or empty","line_numbers":[]}}"""
 
 BLIND_SPOT_PROMPT = """You are a blind-spot scanner. Agent2 already reviewed the code around sink={a2_focus} and judged: {a2_verdict}. Your job: find vulnerabilities OUTSIDE Agent2's focus area that A2 could not see.
 
@@ -208,8 +208,8 @@ If ANY category has YES/UNCERTAIN with specific line: return finding with confid
 If nothing found: return {{"no_findings": true}}.
 Do NOT say safe.
 
-Return raw JSON (no markdown, keep reasoning concise within 2-3 sentences):
-{{"has_vulnerability": true, "cwe_type": "CWE-XXX", "confidence": 0.85, "line_numbers": [], "reasoning": "UAF=[answer] INT=[answer] BOUND=[answer] RACE=[answer] ERR=[answer] LOGIC=[answer] | concise details citing exact line/variable outside Agent2 focus", "remediation": "one-sentence fix"}}
+Return raw JSON (no markdown; keep reasoning concise within 2-3 sentences; list at most 2 key line numbers, NEVER enumerate line ranges):
+{{"has_vulnerability": true, "cwe_type": "CWE-XXX", "confidence": 0.85, "reasoning": "UAF=[answer] INT=[answer] BOUND=[answer] RACE=[answer] ERR=[answer] LOGIC=[answer] | concise details citing exact line/variable outside Agent2 focus", "remediation": "one-sentence fix", "line_numbers": []}}
 or
 {{"no_findings": true}}"""
 
