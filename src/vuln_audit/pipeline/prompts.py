@@ -208,8 +208,8 @@ If ANY category has YES/UNCERTAIN with specific line: return finding with confid
 If nothing found: return {{"no_findings": true}}.
 Do NOT say safe.
 
-Return raw JSON (no markdown):
-{{"has_vulnerability": true, "cwe_type": "CWE-XXX", "confidence": 0.85, "line_numbers": [], "reasoning": "UAF=[answer] INT=[answer] BOUND=[answer] RACE=[answer] ERR=[answer] LOGIC=[answer] | details", "remediation": "concise fix"}}
+Return raw JSON (no markdown, keep reasoning concise within 2-3 sentences):
+{{"has_vulnerability": true, "cwe_type": "CWE-XXX", "confidence": 0.85, "line_numbers": [], "reasoning": "UAF=[answer] INT=[answer] BOUND=[answer] RACE=[answer] ERR=[answer] LOGIC=[answer] | concise details citing exact line/variable outside Agent2 focus", "remediation": "one-sentence fix"}}
 or
 {{"no_findings": true}}"""
 

@@ -22,7 +22,7 @@ class ConflictArbitrator:
     def __init__(self, client: Any, params: dict[str, Any]):
         self.client = client
         self.temperature = float(params.get("arbitrator_temperature", 0.0))
-        self.max_tokens = int(params.get("arbitrator_max_tokens", 256))
+        self.max_tokens = int(params.get("arbitrator_max_tokens", 512))
 
     def process(self, result: dict[str, Any], slice_data: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
         a2 = result.get("_agent2_raw", {})

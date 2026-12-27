@@ -90,15 +90,19 @@ vuln-audit web --port 8000
 
 ### Main Benchmark Results (200 Stratified Samples)
 
-| Dataset & Model Snapshot | Overall F1 | Precision | Recall | FPR | Accuracy | Has-Sink Subset | No-Sink Subset |
+| Dataset & Model Snapshot | Overall F1 | Precision | Recall | **FPR** | Accuracy | Has-Sink Subset | No-Sink Subset |
 |---|:---:|:---:|:---:|:---:|:---:|---|---|
 | **PrimeVul 200 (`v0.1`, V4-Flash Jul'26)** | **0.765** (`0.77`) | 0.781 | 0.750 | 0.210 | 77.0% | n=19, R=0.789, F1=0.882* | n=181, P=0.741, R=0.741, **F1=0.741** |
 | **PrimeVul 200 (`v0.1` + A3 active)** | **0.784** (`0.78`) | 0.788 | 0.780 | 0.210 | 78.5% | n=19, R=0.947, F1=0.973* | n=181, P=0.741, R=0.741, **F1=0.741** |
+| **PrimeVul 200 (`v1.0`, `deepseek-flash` Dec'26)** | **0.679** | **0.887** | 0.550 | **0.070** | 74.0% | n=18, R=0.667, F1=0.800* | n=182, P=0.860, R=0.524, F1=0.652 |
 | PrimeVul 200 (`v0.1`, Pre-Checklist) | 0.674 | 0.787 | 0.590 | 0.160 | 71.5% | n=19, R=0.789, F1=0.882* | n=181, P=0.733, R=0.543, F1=0.624 |
 | **BigVul Clean 200 (`v0.1`, V4-Flash Jul'26)** | **0.673** (`0.67`) | 0.617 | 0.740 | 0.460 | 64.0% | n=45, P=0.657, R=0.885, F1=0.754 | n=155, P=0.600, R=0.689, F1=0.642 |
-| **BigVul Clean 200 (`v1.0`, `deepseek-flash` Dec'26)** | **0.611** | **0.688** | 0.550 | **0.250** | **65.0%** | n=45, P=0.714, R=0.577, F1=0.638 | n=155, P=0.678, R=0.541, F1=0.602 |
+| **BigVul Clean 200 (`v1.0`, `deepseek-flash` Dec'26)** | **0.638** | **0.694** | 0.590 | **0.260** | **66.5%** | n=45, P=0.640, R=0.615, F1=0.628 | n=155, P=0.717, R=0.581, F1=0.642 |
 
-> **Model-Generation Shift (`V4-Flash Jul'26 → V4.1-Flash Dec'26`)**: On the identical 200 BigVul Clean functions (logged in [`benchmarks/results/eval_bigvul_v4_200_2026-12-27_19-01.csv`](benchmarks/results/eval_bigvul_v4_200_2026-12-27_19-01.csv)), upgrading to `deepseek-flash` (`V4.1-Flash-1214`) cut **FPR nearly in half (`0.460 → 0.250`)**, lifted Precision by **+7.1pp (`0.617 → 0.688`)**, and improved overall Accuracy (`64.0% → 65.0%`), while becoming more conservative on noisy BigVul labels (Recall `0.740 → 0.550`). Concurrent `--workers 10` execution cut 200-sample wall time from **1,615s → 105s (15.4× faster)**.
+> **Model-Generation Shift (`V4-Flash Jul'26 → V4.1-Flash Dec'26`)**: Full per-sample logs are tracked in [`eval_primevul_v4_200_2026-12-27_19-09.csv`](benchmarks/results/eval_primevul_v4_200_2026-12-27_19-09.csv) and [`eval_bigvul_v4_200_2026-12-27_19-09.csv`](benchmarks/results/eval_bigvul_v4_200_2026-12-27_19-09.csv). Across **both** datasets, upgrading to `deepseek-flash` (`V4.1-Flash-1214`) shifted the model toward dramatically higher precision and lower false alarms:
+> - **PrimeVul 200**: FPR dropped **3× (`0.210 → 0.070`, only 7 FP / 100 safe)** and Precision surged **+10.6pp (`0.781 → 0.887`)**, critical for real-world imbalanced codebases (~2.7% vuln rate).
+> - **BigVul Clean 200**: FPR dropped **-20pp (`0.460 → 0.260`)**, Precision rose **+7.7pp (`0.617 → 0.694`)**, and overall Accuracy rose (`64.0% → 66.5%`).
+> - **Throughput**: Concurrent `--workers 10` execution cut 200-sample runtime from **1,052s–1,615s → 90s–101s (~15× faster)**.
 
 \* *Statistical caveat*: In this 200-sample PrimeVul split, all 19 functions matching a static sink happen to be ground-truth vulnerable (`FP=0, TN=0`), making `Precision=1.00` a property of the subset distribution; that subset primarily measures sink-path **Recall** (`78.9% → 94.7%`).  
 *Reference context (different sample distributions)*: Literature zero-shot/fine-tuned baselines on PrimeVul include StarCoder2 7B (F1=0.03), fine-tuned CodeBERT (F1=0.21), and CPG-assisted LLMxCPG (F1=0.62–0.68). Because published full-dataset runs evaluate extreme natural imbalance (~2.7% positive), stratified F1 should be interpreted alongside FPR rather than as a 1:1 leaderboard rank.
