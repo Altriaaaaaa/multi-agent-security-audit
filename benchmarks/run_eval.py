@@ -108,11 +108,18 @@ def main() -> None:
     parser.add_argument("--preset", default="v4")
     parser.add_argument("--limit", type=int, default=200)
     parser.add_argument("--config", help="Path to config.yaml")
+    parser.add_argument("--model", help="Override model ID (e.g. deepseek-flash, deepseek-v4-pro)")
+    parser.add_argument("--thinking", choices=["enabled", "disabled"], help="Toggle thinking mode")
     parser.add_argument("--workers", type=int, default=1, help="Concurrent LLM workers (default: 1)")
     parser.add_argument("--output-dir", default=str(REPORTS_DIR))
     args = parser.parse_args()
 
-    cfg = load_config(config_path=args.config)
+    overrides: dict[str, Any] = {}
+    if args.model:
+        overrides.setdefault("llm", {})["model"] = args.model
+    if args.thinking:
+        overrides.setdefault("llm", {})["thinking"] = args.thinking
+    cfg = load_config(config_path=args.config, overrides=overrides or None)
     client = create_llm_client(cfg)
     params = get_params(args.preset)
     samples = load_dataset(args.dataset, args.limit)

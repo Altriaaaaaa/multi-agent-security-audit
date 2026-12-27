@@ -260,7 +260,8 @@ class AuditRequest(BaseModel):
     tools: list[str] = Field(default_factory=lambda: ["codeslicer"])
     provider: str = Field(default="openai")
     base_url: str = Field(default="https://api.deepseek.com")
-    model: str = Field(default="deepseek-chat")
+    model: str = Field(default="deepseek-flash")
+    thinking: str | None = Field(default="disabled")
     api_key: str = Field(default="")
     use_cache: bool = Field(default=True)
     demo_mode: bool = Field(default=False, description="Run deterministic offline simulator without API key")
@@ -320,6 +321,7 @@ def audit_snippet(req: AuditRequest) -> AuditReport:
                 "provider": req.provider,
                 "base_url": req.base_url,
                 "model": req.model,
+                "thinking": req.thinking,
             }
         }
         if req.api_key.strip():
@@ -354,7 +356,7 @@ async def audit_uploaded_file(
     demo_mode: bool = Form(False),
     provider: str = Form("openai"),
     base_url: str = Form("https://api.deepseek.com"),
-    model: str = Form("deepseek-chat"),
+    model: str = Form("deepseek-flash"),
     api_key: str = Form(""),
 ) -> AuditReport:
     filename = file.filename or "upload.c"

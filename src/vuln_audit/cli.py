@@ -34,6 +34,8 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         overrides.setdefault("llm", {})["base_url"] = args.base_url
     if args.provider:
         overrides.setdefault("llm", {})["provider"] = args.provider
+    if args.thinking:
+        overrides.setdefault("llm", {})["thinking"] = args.thinking
 
     cfg = load_config(config_path=args.config, overrides=overrides or None)
     tools = [t.strip() for t in args.tools.split(",") if t.strip()]
@@ -183,8 +185,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_scan.add_argument("-o", "--output", help="Write formatted report to file")
     p_scan.add_argument("--config", help="Path to config.yaml")
     p_scan.add_argument("--provider", choices=["openai", "ollama"], help="Override LLM provider")
-    p_scan.add_argument("--model", help="Override LLM model ID")
+    p_scan.add_argument("--model", help="Override LLM model ID (e.g. deepseek-flash, deepseek-v4-pro)")
     p_scan.add_argument("--base-url", help="Override OpenAI-compatible base URL")
+    p_scan.add_argument("--thinking", choices=["enabled", "disabled"], help="Toggle model thinking mode")
     p_scan.add_argument("--fail-on-vuln", action="store_true", help="Exit with code 1 if vulnerabilities found (CI gate)")
     p_scan.set_defaults(func=_cmd_scan)
 

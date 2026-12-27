@@ -159,11 +159,18 @@ def main() -> None:
     parser.add_argument("--samples", type=int, default=32, help="Total samples (divisible by 4)")
     parser.add_argument("--include-rag", action="store_true", help="Also run V4 with optional RAG enabled")
     parser.add_argument("--config", help="Path to config.yaml")
+    parser.add_argument("--model", help="Override model ID (e.g. deepseek-flash, deepseek-v4-pro)")
+    parser.add_argument("--thinking", choices=["enabled", "disabled"], help="Toggle thinking mode")
     parser.add_argument("--workers", type=int, default=1, help="Concurrent LLM workers (default: 1)")
     parser.add_argument("--output-dir", default=str(REPORTS_DIR))
     args = parser.parse_args()
 
-    cfg = load_config(config_path=args.config)
+    overrides: dict[str, Any] = {}
+    if args.model:
+        overrides.setdefault("llm", {})["model"] = args.model
+    if args.thinking:
+        overrides.setdefault("llm", {})["thinking"] = args.thinking
+    cfg = load_config(config_path=args.config, overrides=overrides or None)
     client = create_llm_client(cfg)
     samples = load_four_bucket_samples(args.dataset, args.samples)
     print(f"Loaded {len(samples)} balanced 4-bucket samples from {args.dataset}")

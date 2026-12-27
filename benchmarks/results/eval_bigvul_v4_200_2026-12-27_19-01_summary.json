@@ -1,0 +1,47 @@
+{
+  "dataset": "bigvul",
+  "preset": "v4",
+  "model": "deepseek-flash",
+  "timestamp": "2026-12-27T19:01:45",
+  "elapsed_s": 104.98,
+  "usage": {
+    "calls": 471,
+    "prompt_tokens": 358205,
+    "completion_tokens": 135642,
+    "total_tokens": 493847,
+    "latency_ms": 1019645.1200000006
+  },
+  "overall": {
+    "n": 200,
+    "tp": 55,
+    "fp": 25,
+    "tn": 75,
+    "fn": 45,
+    "precision": 0.6875,
+    "recall": 0.55,
+    "f1": 0.6111,
+    "fpr": 0.25
+  },
+  "has_sink": {
+    "n": 45,
+    "tp": 15,
+    "fp": 6,
+    "tn": 13,
+    "fn": 11,
+    "precision": 0.7143,
+    "recall": 0.5769,
+    "f1": 0.6383,
+    "fpr": 0.3158
+  },
+  "no_sink": {
+    "n": 155,
+    "tp": 40,
+    "fp": 19,
+    "tn": 62,
+    "fn": 34,
+    "precision": 0.678,
+    "recall": 0.5405,
+    "f1": 0.6015,
+    "fpr": 0.2346
+  }
+}

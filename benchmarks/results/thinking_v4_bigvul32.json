@@ -1,0 +1,21 @@
+{
+  "config": "deepseek-flash_thinking_v4",
+  "n": 32,
+  "precision": 0.6316,
+  "recall": 0.75,
+  "f1": 0.6857,
+  "fpr": 0.4375,
+  "tp": 12,
+  "fp": 7,
+  "tn": 9,
+  "fn": 4,
+  "calls": 81,
+  "elapsed_s": 70.49,
+  "usage": {
+    "calls": 81,
+    "prompt_tokens": 72862,
+    "completion_tokens": 169339,
+    "total_tokens": 242201,
+    "latency_ms": 731292.4199999999
+  }
+}

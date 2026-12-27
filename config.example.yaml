@@ -7,13 +7,16 @@
 llm:
   provider: "openai"                # openai (OpenAI-compatible) | ollama
   base_url: "https://api.deepseek.com"
-  model: "deepseek-chat"
+  model: "deepseek-flash"           # DeepSeek-V4.1-Flash (or deepseek-v4-pro / gpt-4o-mini)
   api_key: "${DEEPSEEK_API_KEY}"
   temperature: 0.1
-  max_tokens: 2048
+  max_tokens: 4096
   timeout: 120
   max_retries: 3
-  # Optional provider-specific body fields (e.g. ZhipuAI GLM: {"thinking": {"type": "disabled"}})
+  # Thinking mode for unified reasoning models (e.g. deepseek-flash / deepseek-v4-pro):
+  # "enabled" | "disabled" | null (use provider default)
+  thinking: "disabled"
+  # Optional provider-specific body fields
   extra_body: {}
 
 ollama:

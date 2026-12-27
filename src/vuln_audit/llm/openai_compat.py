@@ -25,11 +25,12 @@ class OpenAIClient(BaseLLMClient):
         self,
         api_key: str,
         base_url: str = "https://api.deepseek.com",
-        model: str = "deepseek-chat",
+        model: str = "deepseek-flash",
         default_temperature: float = 0.1,
-        default_max_tokens: int = 2048,
+        default_max_tokens: int = 4096,
         timeout: int = 120,
         max_retries: int = 3,
+        thinking: str | None = None,
         extra_body: dict[str, Any] | None = None,
         retry_base_delay: float = 1.0,
     ) -> None:
@@ -40,6 +41,7 @@ class OpenAIClient(BaseLLMClient):
         self.default_max_tokens = default_max_tokens
         self.timeout = timeout
         self.max_retries = max(1, int(max_retries))
+        self.thinking = thinking
         self.extra_body = dict(extra_body or {})
         self.retry_base_delay = retry_base_delay
 
@@ -108,12 +110,19 @@ class OpenAIClient(BaseLLMClient):
             messages.append({"role": "system", "content": system})
         messages.append({"role": "user", "content": prompt})
 
+        eff_max_tokens = max_tokens or self.default_max_tokens
+        if self.thinking == "enabled":
+            # Ensure reasoning_tokens never starve final JSON content
+            eff_max_tokens = max(eff_max_tokens, 4096)
+
         payload: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
             "temperature": self.default_temperature if temperature is None else temperature,
-            "max_tokens": max_tokens or self.default_max_tokens,
+            "max_tokens": eff_max_tokens,
         }
+        if self.thinking in ("enabled", "disabled"):
+            payload["thinking"] = {"type": self.thinking}
         if self.extra_body:
             payload.update(self.extra_body)
 
@@ -240,5 +249,6 @@ def create_llm_client(config: AppConfig | LLMSettings | dict[str, Any] | None = 
         default_max_tokens=settings.max_tokens,
         timeout=settings.timeout,
         max_retries=settings.max_retries,
+        thinking=settings.thinking,
         extra_body=settings.extra_body,
     )

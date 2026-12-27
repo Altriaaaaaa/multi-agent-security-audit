@@ -48,7 +48,7 @@
         </div>
         <div>
           <label class="block text-slate-400 mb-1">Model</label>
-          <input id="cfg-model" type="text" value="deepseek-chat" class="w-full rounded bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-slate-100" />
+          <input id="cfg-model" type="text" value="deepseek-flash" class="w-full rounded bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-slate-100" />
         </div>
         <div>
           <label class="block text-slate-400 mb-1">API Key (留空则使用服务端 .env)</label>
@@ -192,7 +192,7 @@
       SAMPLES = await sRes.json();
 
       document.getElementById('app-ver').textContent = 'v' + health.version;
-      document.getElementById('cfg-model').value = health.default_model || 'deepseek-chat';
+      document.getElementById('cfg-model').value = health.default_model || 'deepseek-flash';
       document.getElementById('cfg-baseurl').value = health.default_base_url || 'https://api.deepseek.com';
       if (!health.server_api_key_configured) {
         document.getElementById('demo-mode').checked = true;

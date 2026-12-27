@@ -33,6 +33,27 @@ def test_openai_client_retries_429_and_omits_nonstandard_thinking() -> None:
         assert client.get_usage_snapshot()["total_tokens"] == 15
 
 
+def test_openai_client_thinking_mode_sets_payload_and_token_floor() -> None:
+    resp_200 = MagicMock(status_code=200)
+    resp_200.raise_for_status.return_value = None
+    resp_200.json.return_value = {
+        "choices": [{"message": {"content": '{"verdict":"safe"}'}}],
+        "usage": {"prompt_tokens": 20, "completion_tokens": 50, "total_tokens": 70},
+    }
+
+    with patch("vuln_audit.llm.openai_compat.requests.post", return_value=resp_200) as mock_post:
+        client = OpenAIClient(
+            api_key="test-key",
+            base_url="https://api.deepseek.com",
+            model="deepseek-flash",
+            thinking="enabled",
+        )
+        client.generate("hello", max_tokens=512)
+        sent_payload = mock_post.call_args.kwargs["json"]
+        assert sent_payload["thinking"] == {"type": "enabled"}
+        assert sent_payload["max_tokens"] >= 4096
+
+
 def test_openai_client_fast_fails_on_401() -> None:
     resp_401 = MagicMock(status_code=401)
     http_err = requests.HTTPError("Unauthorized", response=resp_401)

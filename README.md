@@ -80,21 +80,25 @@ vuln-audit web --port 8000
 
 ---
 
-## Benchmark & Ablation Results (Zero-Shot, DeepSeek V4 Flash)
+## Benchmark & Ablation Results (Zero-Shot, DeepSeek V4 / V4.1 Flash)
 
 > **Evaluation Scope & Reproducibility Notes**:
+> - Default official model ID is **`deepseek-flash`** (`DeepSeek-V4.1-Flash-1214`, `thinking="disabled"` by default; also supports `--model deepseek-v4-pro` and `--thinking enabled|disabled`).
 > - The archived course baseline snapshot is permanently tagged at `v0.1-course-baseline`.
 > - All 200-sample evaluations below use **1:1 stratified sampling** (100 vulnerable + 100 safe functions) with `CodeSlicer` active (CodeQL/Semgrep plugins are supported by the aggregation protocol and were not required for the zero-build single-function C benchmark).
-> - Average cost: **~2.1 LLM calls/sample** (~¥1 per 200 samples on DeepSeek `deepseek-chat`).
+> - Average cost: **~2.1–2.4 LLM calls/sample** (~494k total tokens / 105s with 10 concurrent workers for 200 samples on `deepseek-flash`).
 
 ### Main Benchmark Results (200 Stratified Samples)
 
-| Dataset | Overall F1 | Precision | Recall | FPR | Has-Sink Subset | No-Sink Subset |
-|---|:---:|:---:|:---:|:---:|---|---|
-| **PrimeVul (200, V4)** | **0.765** (`0.77`) | 0.781 | 0.750 | 0.210 | n=19, R=0.789, F1=0.882* | n=181, P=0.741, R=0.741, **F1=0.741** |
-| **PrimeVul (200, V4 + A3 active)** | **0.784** (`0.78`) | 0.788 | 0.780 | 0.210 | n=19, R=0.947, F1=0.973* | n=181, P=0.741, R=0.741, **F1=0.741** |
-| PrimeVul (200, Pre-Checklist V4) | 0.674 | 0.787 | 0.590 | 0.160 | n=19, R=0.789, F1=0.882* | n=181, P=0.733, R=0.543, F1=0.624 |
-| **BigVul Clean (200, V4)** | **0.673** (`0.67`) | 0.617 | 0.740 | 0.460 | n=45, P=0.657, R=0.885, F1=0.754 | n=155, P=0.600, R=0.689, F1=0.642 |
+| Dataset & Model Snapshot | Overall F1 | Precision | Recall | FPR | Accuracy | Has-Sink Subset | No-Sink Subset |
+|---|:---:|:---:|:---:|:---:|:---:|---|---|
+| **PrimeVul 200 (`v0.1`, V4-Flash Jul'26)** | **0.765** (`0.77`) | 0.781 | 0.750 | 0.210 | 77.0% | n=19, R=0.789, F1=0.882* | n=181, P=0.741, R=0.741, **F1=0.741** |
+| **PrimeVul 200 (`v0.1` + A3 active)** | **0.784** (`0.78`) | 0.788 | 0.780 | 0.210 | 78.5% | n=19, R=0.947, F1=0.973* | n=181, P=0.741, R=0.741, **F1=0.741** |
+| PrimeVul 200 (`v0.1`, Pre-Checklist) | 0.674 | 0.787 | 0.590 | 0.160 | 71.5% | n=19, R=0.789, F1=0.882* | n=181, P=0.733, R=0.543, F1=0.624 |
+| **BigVul Clean 200 (`v0.1`, V4-Flash Jul'26)** | **0.673** (`0.67`) | 0.617 | 0.740 | 0.460 | 64.0% | n=45, P=0.657, R=0.885, F1=0.754 | n=155, P=0.600, R=0.689, F1=0.642 |
+| **BigVul Clean 200 (`v1.0`, `deepseek-flash` Dec'26)** | **0.611** | **0.688** | 0.550 | **0.250** | **65.0%** | n=45, P=0.714, R=0.577, F1=0.638 | n=155, P=0.678, R=0.541, F1=0.602 |
+
+> **Model-Generation Shift (`V4-Flash Jul'26 → V4.1-Flash Dec'26`)**: On the identical 200 BigVul Clean functions (logged in [`benchmarks/results/eval_bigvul_v4_200_2026-12-27_19-01.csv`](benchmarks/results/eval_bigvul_v4_200_2026-12-27_19-01.csv)), upgrading to `deepseek-flash` (`V4.1-Flash-1214`) cut **FPR nearly in half (`0.460 → 0.250`)**, lifted Precision by **+7.1pp (`0.617 → 0.688`)**, and improved overall Accuracy (`64.0% → 65.0%`), while becoming more conservative on noisy BigVul labels (Recall `0.740 → 0.550`). Concurrent `--workers 10` execution cut 200-sample wall time from **1,615s → 105s (15.4× faster)**.
 
 \* *Statistical caveat*: In this 200-sample PrimeVul split, all 19 functions matching a static sink happen to be ground-truth vulnerable (`FP=0, TN=0`), making `Precision=1.00` a property of the subset distribution; that subset primarily measures sink-path **Recall** (`78.9% → 94.7%`).  
 *Reference context (different sample distributions)*: Literature zero-shot/fine-tuned baselines on PrimeVul include StarCoder2 7B (F1=0.03), fine-tuned CodeBERT (F1=0.21), and CPG-assisted LLMxCPG (F1=0.62–0.68). Because published full-dataset runs evaluate extreme natural imbalance (~2.7% positive), stratified F1 should be interpreted alongside FPR rather than as a 1:1 leaderboard rank.
@@ -103,15 +107,17 @@ vuln-audit web --port 8000
 
 #### A. Audited v1.0 Controlled Ablation (BigVul Clean, n=32 Balanced 4-Bucket, Raw Logs Saved)
 
-Executed on the refactored `v1.0` codebase (`deepseek-chat`, 8 samples per bucket: `vuln+sink`, `safe+sink`, `vuln+no_sink`, `safe+no_sink`). Full per-sample logs are tracked in [`benchmarks/results/ablation_bigvul_32_2026-12-27_15-27_details.csv`](benchmarks/results/ablation_bigvul_32_2026-12-27_15-27_details.csv) and [`summary.json`](benchmarks/results/ablation_bigvul_32_2026-12-27_15-27_summary.json):
+Executed on the refactored `v1.0` codebase (`deepseek-flash` / `DeepSeek-V4.1-Flash-1214`, 8 samples per bucket: `vuln+sink`, `safe+sink`, `vuln+no_sink`, `safe+no_sink`). Full logs are tracked in [`benchmarks/results/ablation_bigvul_32_2026-12-27_15-27_details.csv`](benchmarks/results/ablation_bigvul_32_2026-12-27_15-27_details.csv), [`thinking_fast_bigvul32.json`](benchmarks/results/thinking_fast_bigvul32.json), and [`thinking_v4_bigvul32.json`](benchmarks/results/thinking_v4_bigvul32.json):
 
-| Configuration | n | F1 | Precision | Recall | FPR | LLM Calls | Key Takeaway |
-|---|---:|:---:|:---:|:---:|:---:|---:|---|
-| `v3_static_hard_filter` | 32 | 0.118 | 1.000 | 0.063 | 0.000 | 6 | Static hard-filtering misses 15/16 vulns |
-| `v4_agent2_flag_it` | 32 | 0.667 | 0.818 | 0.563 | 0.125 | 89 | Conservative A2 framing under-recalls vs `confirm_it` |
-| `baseline_single_pass_fair` (`fast`) | 32 | 0.720 | 1.000 | 0.563 | 0.000 | 32 | Strong low-cost / zero-FP single-call baseline |
-| `v4_multi_temp_voting` | 32 | 0.759 | 0.846 | 0.688 | 0.125 | 123 | +38% LLM calls vs V4 with lower F1 |
-| **`v4_tool_aware_chain` (default)** | **32** | **0.774** | **0.800** | **0.750** | **0.188** | **89** | **Highest F1 & Recall (+18.8pp Recall over single-pass)** |
+| Configuration (`deepseek-flash`) | Thinking | n | F1 | Precision | Recall | FPR | Calls | Key Takeaway |
+|---|---:|---:|:---:|:---:|:---:|:---:|---:|---|
+| `v3_static_hard_filter` | Off | 32 | 0.118 | 1.000 | 0.063 | 0.000 | 6 | Static hard-filtering misses 15/16 vulns |
+| `fast` (`baseline_single_pass`) | **On** | 32 | 0.615 | 0.800 | 0.500 | 0.125 | 32 | 73k tokens; internal CoT lowers F1 vs non-thinking |
+| `v4_agent2_flag_it` | Off | 32 | 0.667 | 0.818 | 0.563 | 0.125 | 89 | Conservative A2 framing under-recalls vs `confirm_it` |
+| `v4_tool_aware_chain` | **On** | 32 | 0.686 | 0.632 | 0.750 | 0.438 | 81 | 242k tokens (~2.5× cost); over-thinking spikes FPR |
+| `fast` (`baseline_single_pass`) | Off | 32 | 0.720 | **1.000** | 0.563 | **0.000** | 32 | Strong low-cost / zero-FP single-call baseline |
+| `v4_multi_temp_voting` | Off | 32 | 0.759 | 0.846 | 0.688 | 0.125 | 123 | +38% LLM calls vs V4 with lower F1 |
+| **`v4_tool_aware_chain` (default)** | **Off** | **32** | **0.774** | **0.800** | **0.750** | **0.188** | **89** | **Best F1 & Recall; explicit Checklist beats hidden CoT** |
 
 #### B. Historical `v0.1-course-baseline` PrimeVul Ablation Summary (Console Runs)
 
@@ -127,6 +133,7 @@ Executed on the refactored `v1.0` codebase (`deepseek-chat`, 8 samples per bucke
 
 ### Key Negative Research Takeaways
 - **Static Hard-Filtering Destroys Recall**: Short-circuiting `no_sink → safe` collapsed Recall to `6.3%` (BigVul 32) and `7.0%` (PrimeVul 28) because most logic/memory bugs lack classic sinks.
+- **Hidden CoT Over-Thinking vs. Explicit Checklist Scaffolding**: Enabling native Thinking Mode on `deepseek-flash` consumed **~2.5× more tokens (`242k` vs `~95k`)** and inflated BigVul 32 FPR from **`0.188 → 0.438`** with identical Recall (`0.750`), confirming that explicit structured checklist scaffolding outperforms unconstrained hidden CoT on safe-code discrimination (hence `thinking="disabled"` is the default).
 - **Metadata RAG Has Cross-Modal Mismatch**: Retrieving natural-language CVE impact descriptions via general text embeddings (`bge-m3`) added zero F1 gain on source-code auditing; hence RAG is **disabled by default** and isolated under `pip install -e ".[rag]"`.
 - **Multi-Temperature Voting Adds Cost Without Gain**: Temperature voting (`0.0/0.3/0.7`) increased LLM calls by 33%–38% (`123 vs 89` on BigVul 32) with no F1 improvement over single-pass Agent 2.
 

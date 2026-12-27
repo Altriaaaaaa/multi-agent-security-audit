@@ -28,13 +28,14 @@ def _expand_env_vars(obj: Any) -> Any:
 class LLMSettings(BaseModel):
     provider: str = "openai"
     base_url: str = "https://api.deepseek.com"
-    model: str = "deepseek-chat"
+    model: str = "deepseek-flash"
     api_key: str = ""
     host: str = "http://localhost:11434"
     temperature: float = 0.1
-    max_tokens: int = 2048
+    max_tokens: int = 4096
     timeout: int = 120
     max_retries: int = 3
+    thinking: str | None = "disabled"  # "enabled" | "disabled" | None
     extra_body: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -96,11 +97,12 @@ class AppConfig(BaseModel):
                     settings.api_key = val
                     if env_name == "OPENAI_API_KEY" and settings.base_url == "https://api.deepseek.com":
                         settings.base_url = "https://api.openai.com/v1"
-                        if settings.model == "deepseek-chat":
+                        settings.thinking = None
+                        if settings.model == "deepseek-flash":
                             settings.model = "gpt-4o-mini"
                     elif env_name == "GLM_API_KEY" and settings.base_url == "https://api.deepseek.com":
                         settings.base_url = "https://open.bigmodel.cn/api/paas/v4"
-                        if settings.model == "deepseek-chat":
+                        if settings.model == "deepseek-flash":
                             settings.model = "glm-4-flash"
                     break
         return settings
@@ -158,6 +160,8 @@ def load_config(
         env_llm["model"] = os.environ["VULN_AUDIT_MODEL"]
     if os.environ.get("VULN_AUDIT_API_KEY"):
         env_llm["api_key"] = os.environ["VULN_AUDIT_API_KEY"]
+    if os.environ.get("VULN_AUDIT_THINKING"):
+        env_llm["thinking"] = os.environ["VULN_AUDIT_THINKING"]
 
     if overrides:
         for section, vals in overrides.items():
